@@ -1,5 +1,7 @@
 # Examples
 
+Shell examples run inside the chroot, after opening **Linux Chroot** in the Kindle library. Build commands run on your PC, before copying the image to the Kindle.
+
 ## First boot
 
 ```bash
@@ -11,77 +13,62 @@ neofetch
 ## SSH remote access
 
 ```bash
-# Inside the chroot on Kindle:
-apt-get install -y dropbear
-dropbear -R -p 0.0.0.0:2222 -B
+# Inside the chroot:
+/ssh
 
 # From your PC:
 ssh root@192.168.1.42 -p 2222
-# Password: kindle
 ```
+
+The password is the one passed to the builder with `--password`, `kindle` by default.
 
 ## Python
 
 ```bash
 apt-get install -y python3 python3-pip
 python3 -c "print('Hello from Kindle!')"
-
 pip3 install requests
 python3 -c "import requests; print(requests.get('https://ifconfig.me').text)"
 ```
 
-## Web server
+## Local web server
 
 ```bash
 apt-get install -y python3
-mkdir -p /srv/www && echo "<h1>Served from Kindle!</h1>" > /srv/www/index.html
-cd /srv/www && python3 -m http.server 8080 &
-# Access: http://<kindle-ip>:8080
+mkdir -p /srv/www
+echo "<h1>Served from Kindle</h1>" > /srv/www/index.html
+cd /srv/www
+python3 -m http.server 8080 &
 ```
 
-## Node.js
+Open `http://<kindle-ip>:8080` from another device on the same network.
 
-```bash
-apt-get install -y nodejs npm
-node -e "console.log('Node.js ' + process.version + ' on Kindle!')"
-
-npm init -y && npm install express
-node -e "
-const app = require('express')();
-app.get('/', (req, res) => res.send('Hello from Kindle!'));
-app.listen(3000, () => console.log('http://0.0.0.0:3000'));
-"
-```
-
-## Compile C natively
+## Compile C code
 
 ```bash
 apt-get install -y gcc make
-
-cat > hello.c << 'EOF'
+cat > hello.c <<'EOF'
 #include <stdio.h>
 #include <sys/utsname.h>
 
-int main() {
-    struct utsname buf;
-    uname(&buf);
-    printf("Hello from %s %s (%s)\n", buf.sysname, buf.release, buf.machine);
+int main(void) {
+    struct utsname buffer;
+    uname(&buffer);
+    printf("Hello from %s %s (%s)\n", buffer.sysname, buffer.release, buffer.machine);
     return 0;
 }
 EOF
-
-gcc -o hello hello.c && ./hello
-# Output: Hello from Linux 4.1.15 (armv7l)
+gcc -o hello hello.c
+./hello
 ```
 
-## Network / pentest tools
+## Network tools
 
 ```bash
 apt-get install -y nmap netcat-openbsd dnsutils whois tcpdump
-
 nmap -sn 192.168.1.0/24
 nmap -sV 192.168.1.1
-dig google.com
+dig example.com
 nc -lvp 4444
 ```
 
@@ -89,13 +76,12 @@ nc -lvp 4444
 
 ```bash
 apt-get install -y git
-
-mkdir -p /srv/git/myproject.git
-cd /srv/git/myproject.git
+mkdir -p /srv/git/project.git
+cd /srv/git/project.git
 git init --bare
 
-# From your PC (with SSH running):
-git remote add kindle root@<kindle-ip>:/srv/git/myproject.git
+# From your PC, with SSH running on the Kindle:
+git remote add kindle root@<kindle-ip>:/srv/git/project.git
 git push kindle main
 ```
 
@@ -104,19 +90,20 @@ git push kindle main
 ```bash
 apt-get install -y python3 python3-pip
 pip3 install python-telegram-bot
-
-cat > bot.py << 'EOF'
+cat > bot.py <<'EOF'
 from telegram import Update
 from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
 
-async def hello(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(f'Hello from Kindle! Uptime: {open("/proc/uptime").read().split()[0]}s')
+
+async def hello(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    uptime = open("/proc/uptime").read().split()[0]
+    await update.message.reply_text(f"Hello from Kindle, uptime {uptime}s")
+
 
 app = ApplicationBuilder().token("YOUR_BOT_TOKEN").build()
 app.add_handler(CommandHandler("hello", hello))
 app.run_polling()
 EOF
-
 python3 bot.py
 ```
 
@@ -134,18 +121,29 @@ apt-get install -y transmission-cli
 transmission-cli "magnet:?xt=urn:btih:..." -w /mnt/us/downloads/
 ```
 
-## Custom distro (Void Linux, etc.)
+## Alpine instead of Debian
 
 ```bash
-sudo ./build_rootfs.sh --distro custom \
-    --rootfs-url https://repo-default.voidlinux.org/live/current/void-armv7l-ROOTFS-20230628.tar.xz \
-    --size 1024
-
-# From local file:
-sudo ./build_rootfs.sh --distro custom \
-    --rootfs-file ~/Downloads/my-rootfs-armhf.tar.gz \
-    --size 512
-
-# Rename: mv custom.ext3 void.ext3
-# The KUAL extension auto-detects any .ext3 in /mnt/us/
+sudo bash scripts/build_rootfs.sh --distro alpine --size 256
 ```
+
+Copy `alpine.ext3` to `/mnt/us/`. Alpine uses about 8 MB for the base system. If `debian.ext3` is also present, the terminal asks which image to start. Package manager: `apk add <package>`.
+
+## Arch Linux ARM
+
+```bash
+sudo bash scripts/build_rootfs.sh --distro arch --size 2048
+```
+
+Arch needs a bigger image. Package manager: `pacman -Syu <package>`.
+
+## Custom distro
+
+```bash
+sudo bash scripts/build_rootfs.sh --distro custom \
+    --rootfs-url https://example.com/rootfs-armhf.tar.gz \
+    --sha256 <digest> \
+    --size 1024
+```
+
+The image is named `custom.ext3`. Rename it to anything ending in `.ext3` before copying it to the Kindle.

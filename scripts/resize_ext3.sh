@@ -1,116 +1,166 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-# Resize an ext2/ext3/ext4 image file (e.g. *.ext3 rootfs images for Kindle).
-#
-# Usage:
-#   sudo ./resize_ext3.sh <image> <new_size_mb>
-#
-# Examples:
-#   sudo ./resize_ext3.sh debian.ext3 2048    # grow or shrink to 2GB
-#
-# Notes:
-#   - Image must NOT be mounted or attached to a loop device
-#   - Growing is non-destructive; shrinking requires free space inside the fs
-#     (resize2fs refuses beforehand if data would be lost)
-#   - Always keep a backup copy when shrinking
+BYTES_PER_MB=1048576
+BYTES_PER_MB_MASK=$((BYTES_PER_MB - 1))
+FSCK_CLEAN=0
+FSCK_FIXED=1
+ASSUME_YES=0
+ARGS=()
 
 usage() {
-    echo "Usage: sudo $0 <image.ext3> <new_size_mb>"
+    cat <<'USAGE'
+Usage: sudo resize_ext3.sh [options] <image.ext3> <new_size_mb>
+
+Options:
+  -y, --yes   Do not ask for confirmation
+  -h, --help  Show this help
+
+The image must not be mounted or attached to a loop device.
+Growing is safe. Shrinking requires free space inside the filesystem
+and refuses to run when data would be lost.
+USAGE
+}
+
+die() {
+    printf 'error: %s\n' "$*" >&2
     exit 1
 }
 
-[ $# -ne 2 ] && usage
+require_root() {
+    [ "$EUID" -eq 0 ] || die "this script must run as root, use sudo"
+}
 
-IMG="$1"
-NEW_MB="$2"
+require_command() {
+    command -v "$1" >/dev/null 2>&1 || die "missing dependency: $1"
+}
 
-[ -f "$IMG" ] || { echo "Error: file not found: $IMG"; exit 1; }
-case "$NEW_MB" in
-    ''|*[!0-9]*) echo "Error: new size must be a number of MB"; exit 1 ;;
-esac
-
-if [ "$EUID" -ne 0 ]; then
-    echo "Error: this script must be run with sudo/root privileges."
-    exit 1
-fi
-
-for cmd in truncate stat e2fsck resize2fs losetup; do
-    command -v "$cmd" >/dev/null 2>&1 || {
-        echo "Error: required command '$cmd' is missing. Install e2fsprogs."
+parse_args() {
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -y|--yes) ASSUME_YES=1; shift ;;
+            -h|--help) usage; exit 0 ;;
+            -*) die "unknown option: $1" ;;
+            *) ARGS+=("$1"); shift ;;
+        esac
+    done
+    [ "${#ARGS[@]}" -eq 2 ] || {
+        usage >&2
         exit 1
     }
-done
-
-if losetup -j "$IMG" 2>/dev/null | grep -q .; then
-    echo "Error: image is attached to a loop device."
-    echo "Detach it first with: sudo losetup -d <loopdev>"
-    exit 1
-fi
-
-if mount | grep -F "$IMG" >/dev/null 2>&1; then
-    echo "Error: image appears to be mounted. Unmount it first."
-    exit 1
-fi
-
-CUR_BYTES=$(stat -c%s "$IMG")
-CUR_MB=$(( CUR_BYTES / 1048576 ))
-TSIZE=$(tune2fs -l "$IMG" 2>/dev/null | awk '/Block count:/ {print $3}')
-BSIZE=$(tune2fs -l "$IMG" 2>/dev/null | awk '/Block size:/ {print $3}')
-FS_MB=$(( TSIZE * BSIZE / 1048576 ))
-echo "Image:        $IMG"
-echo "File size:    ${CUR_MB} MB"
-echo "FS size:      ${FS_MB} MB"
-echo "Target size:  ${NEW_MB} MB"
-echo ""
-CAUSE=$(if [ "$NEW_MB" -gt "$CUR_MB" ]; then echo "grow"; elif [ "$NEW_MB" -lt "$CUR_MB" ]; then echo "shrink"; else echo "no change"; fi)
-
-if [ "$CAUSE" = "no change" ]; then
-    echo "Nothing to do: target size equals current file size."
-    exit 0
-fi
-
-if [ "$CAUSE" = "shrink" ] && [ "$NEW_MB" -gt "$FS_MB" ]; then
-    echo "Wrong direction: file is bigger than fs (${CUR_MB}MB file, ${FS_MB}MB fs)."
-    echo "Run with: sudo $0 $IMG $FS_MB     # to trim the file, or a smaller size to shrink fs+file"
-    exit 1
-fi
-
-printf "Proceed? '[y]es/N' : "
-# 2>/dev/null must come first so the /dev/tty open failure is silenced
-read -r CONFIRM 2>/dev/null < /dev/tty || read -r CONFIRM
-case "$CONFIRM" in y|Y|yes|Yes) ;; *) echo "Aborted."; exit 0;; esac
-
-# 1. Make the file the right size
-if [ "$CAUSE" = "grow" ]; then
-    echo "[*] Growing file to ${NEW_MB} MB..."
-    truncate -s "${NEW_MB}M" "$IMG"
-fi
-
-# 2. fsck before resizing (resize2fs requires a clean, checked fs)
-echo "[*] Running fsck..."
-e2fsck -fp "$IMG" || {
-    echo "Error: fsck failed with code $?. The image may be damaged - run: e2fsck -y $IMG"
-    exit 1
 }
 
-# 3. Resize the filesystem inside
-echo "[*] Resizing filesystem..."
-if [ "$CAUSE" = "grow" ]; then
-    resize2fs "$IMG"
-else
-    if ! resize2fs "$IMG" "${NEW_MB}M"; then
-        echo "Error: could not shrink the filesystem to ${NEW_MB} MB. Image was NOT changed."
+image_size_mb() {
+    local bytes
+    bytes=$(stat -c%s "$1")
+    printf '%s\n' "$((bytes / BYTES_PER_MB))"
+}
+
+filesystem_size_mb() {
+    local blocks block_size
+    blocks=$(tune2fs -l "$1" 2>/dev/null | awk '/Block count:/ {print $3}')
+    block_size=$(tune2fs -l "$1" 2>/dev/null | awk '/Block size:/ {print $3}')
+    [ -n "$blocks" ] && [ -n "$block_size" ] || die "cannot read filesystem geometry from $1"
+    printf '%s\n' "$((blocks * block_size / BYTES_PER_MB))"
+}
+
+check_image_available() {
+    local image=$1
+    [ -f "$image" ] || die "file not found: $image"
+    if losetup -j "$image" 2>/dev/null | grep -q .; then
+        die "image is attached to a loop device, detach it first"
+    fi
+    if mount | grep -F "$image" >/dev/null 2>&1; then
+        die "image is mounted, unmount it first"
+    fi
+}
+
+check_filesystem() {
+    local image=$1
+    local status=0
+    e2fsck -fp "$image" || status=$?
+    case $status in
+        "$FSCK_CLEAN"|"$FSCK_FIXED") return 0 ;;
+        *) die "filesystem check failed with status $status, run e2fsck -y $image" ;;
+    esac
+}
+
+confirm() {
+    if [ "$ASSUME_YES" -eq 1 ]; then
+        return 0
+    fi
+    local answer=""
+    printf '%s [y/N]: ' "$1"
+    read -r answer || true
+    case $answer in
+        y|Y|yes|YES) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+grow_image() {
+    local image=$1
+    local new_mb=$2
+    printf 'Growing file to %s MB\n' "$new_mb"
+    truncate -s "${new_mb}M" "$image"
+}
+
+shrink_image() {
+    local image=$1
+    local new_mb=$2
+    local block_size
+    local blocks
+    local filesystem_bytes
+    printf 'Shrinking filesystem to %s MB\n' "$new_mb"
+    resize2fs "$image" "${new_mb}M" || die "resize2fs refused to shrink to ${new_mb} MB"
+    block_size=$(tune2fs -l "$image" 2>/dev/null | awk '/Block size:/ {print $3}')
+    blocks=$(tune2fs -l "$image" 2>/dev/null | awk '/Block count:/ {print $3}')
+    filesystem_bytes=$((blocks * block_size))
+    truncate -s "$(((filesystem_bytes + BYTES_PER_MB_MASK) / BYTES_PER_MB))M" "$image"
+}
+
+main() {
+    parse_args "$@"
+    local image=${ARGS[0]}
+    local new_mb=${ARGS[1]}
+    case $new_mb in
+        ''|*[!0-9]*) die "new size must be a number of megabytes" ;;
+    esac
+    [ "$new_mb" -gt 0 ] || die "new size must be greater than zero"
+    require_root
+    for command in truncate stat e2fsck resize2fs losetup tune2fs; do
+        require_command "$command"
+    done
+    check_image_available "$image"
+    local current_mb filesystem_mb
+    current_mb=$(image_size_mb "$image")
+    filesystem_mb=$(filesystem_size_mb "$image")
+    printf 'Image: %s\n' "$image"
+    printf 'File size: %s MB\n' "$current_mb"
+    printf 'Filesystem size: %s MB\n' "$filesystem_mb"
+    printf 'Target size: %s MB\n' "$new_mb"
+    if [ "$new_mb" -eq "$current_mb" ]; then
+        printf 'Nothing to do, target size equals the current file size\n'
+        exit 0
+    fi
+    if [ "$new_mb" -lt "$current_mb" ] && [ "$new_mb" -gt "$filesystem_mb" ]; then
+        printf 'The file is larger than the filesystem, use %s to trim the file\n' "$filesystem_mb"
         exit 1
     fi
-    # 5. Shrink the file to match the fs
-    echo "[*] Shrinking file to the new filesystem size..."
-    FS_BYTES=$(tune2fs -l "$IMG" 2>/dev/null | awk -v b="$BSIZE" '/Block count:/ {print $3 * b}')
-    truncate -s "$(( (FS_BYTES + 1048575) / 1048576 ))M" "$IMG"
-fi
-
-echo "[*] Verifying..."
-e2fsck -fp "$IMG" || {
-    echo "Warning: post-resize fsck returned issues - run 'e2fsck -y $IMG' before use."
+    confirm "Proceed" || die "aborted"
+    if [ "$new_mb" -gt "$current_mb" ]; then
+        grow_image "$image" "$new_mb"
+    fi
+    check_filesystem "$image"
+    if [ "$new_mb" -gt "$current_mb" ]; then
+        printf 'Resizing filesystem\n'
+        resize2fs "$image"
+    else
+        shrink_image "$image" "$new_mb"
+    fi
+    printf 'Verifying\n'
+    check_filesystem "$image"
+    printf 'Done, new file size is %s MB\n' "$(image_size_mb "$image")"
 }
-echo "[*] Success! New file size: $(du -h "$IMG" | cut -f1)"
+
+main "$@"

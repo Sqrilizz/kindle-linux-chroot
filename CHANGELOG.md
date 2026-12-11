@@ -1,0 +1,45 @@
+# Changelog
+
+All notable changes to this project. The format follows Keep a Changelog, versions use semantic versioning.
+
+## 2.0.0 - 2026-12-11
+
+### Added
+
+- Library app built on `sh_integration` scriptlets, so Linux starts from the Kindle library without KUAL
+- `LinuxChroot-Stop.sh` recovery entry that unmounts every loop-mounted chroot under `/tmp`
+- Shared runtime in `kindle/linuxchroot/lib.sh` with image discovery, mount and unmount, process cleanup and shell bootstrap
+- Shell bootstrap chain: direct shell, explicit dynamic loader, static busybox copied from the Kindle
+- Automatic unmount when the terminal session ends
+- Image picker inside the terminal when several `.ext3` files are present
+- `--dns`, `--password`, `--sha256` and `--yes` builder options
+- `tests/lib_test.sh` and a library test job in CI
+- Arch and custom smoke builds in CI
+- `CHANGELOG.md`
+
+### Changed
+
+- Debian images are built with `--variant=minbase` and the apt lists are removed, which cuts the image size
+- Alpine bootstrap installs `alpine-keys` first and verifies the base system against them on the second pass
+- Argument validation happens before the image file is created
+- The builder reports missing free space, validates size bounds, and removes partial images on failure
+- The resize tool accepts filesystems that `e2fsck` repaired and supports `-y`
+- Docker wrapper forwards every builder option and restores image ownership
+- Documentation rewritten around the library app and current options
+
+### Fixed
+
+- Rootfs builds no longer require `curl` when only `wget` is available
+- Alpine and Void builds no longer fail on missing binfmt handlers without a clear message
+- The resize tool no longer aborts on a filesystem that `e2fsck -p` fixed
+- Images and mounts are cleaned up when a build fails
+- The launcher survives the old kernel refusing to resolve the interpreter for `chroot`
+
+### Removed
+
+- KUAL extension: `config.xml`, `menu.json`, `generate_menu.sh`, `shell.sh`, `stop.sh`
+- `scripts/start-ssh.sh`, SSH now starts from inside the chroot with `/ssh`
+
+## 1.0.0
+
+- Initial release: KUAL extension, rootfs builder for Debian and Alpine, image resize tool and Docker wrapper.

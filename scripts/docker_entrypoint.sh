@@ -1,11 +1,12 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
-# Container entrypoint. qemu-user-static is installed at run time on purpose:
-# its postinst registers arm binfmt handlers, which only works in a
-# privileged container (at build time those registration attempts would fail).
-if ! grep -q 'qemu-arm' /proc/sys/fs/binfmt_misc 2>/dev/null; then
-    echo "Docker wrapper: registering armhf binfmt handlers..."
+binfmt_registered() {
+    [ -e /proc/sys/fs/binfmt_misc/qemu-arm ]
+}
+
+if ! binfmt_registered; then
+    printf 'Registering armhf binfmt handlers\n'
     apt-get update -qq
     apt-get install -y -qq qemu-user-static >/dev/null
 fi

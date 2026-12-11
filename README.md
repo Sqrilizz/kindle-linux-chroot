@@ -2,11 +2,14 @@
 
 <p align="center">
   <strong>Turn your Amazon Kindle into a pocket Linux computer.</strong><br>
-  Run Debian, Alpine, Arch, or any ARM distro  without touching the stock system
+  Run Debian, Alpine, Arch, Void or any ARM distro without touching the stock system.
 </p>
 
 <p align="center">
-  <a href="#quick-start"><img src="https://img.shields.io/badge/get_started-blue?style=for-the-badge"
+  <a href="#quick-start"><img src="https://img.shields.io/badge/get_started-blue?style=for-the-badge" alt="Get Started"></a>
+  <a href="#supported-distros"><img src="https://img.shields.io/badge/distros-4-green?style=for-the-badge" alt="Distros"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow?style=for-the-badge" alt="License"></a>
+  <a href="https://github.com/Sqrilizz/kindle-linux-chroot/actions/workflows/ci.yml"><img src="https://github.com/Sqrilizz/kindle-linux-chroot/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
 <p align="center">
@@ -17,104 +20,79 @@
 
 ## Overview
 
-A set of scripts and a KUAL extension that let you run **any** ARM Linux distribution inside a `chroot` on a jailbroken Kindle. Your Kindle stays completely intact — everything lives inside a single `.ext3` image file on the USB storage partition.
+A rootfs builder plus a library app for jailbroken Kindles. The app appears in your Kindle library like a book, opens a terminal, and drops you into a chroot without KUAL. The stock Kindle system stays untouched: everything lives inside a single `.ext3` image on the USB partition.
 
-**No dual-boot. No reflash. No risk. Just pure Linux on e-ink.**
+No dual-boot. No reflash. No KUAL. Just Linux on e-ink.
 
 ### Table of Contents
 
 - [Features](#features)
-- [Supported Distros](#supported-distros)
-- [Prerequisites](#prerequisites)
+- [Requirements](#requirements)
+- [Migrating from KUAL](#migrating-from-kual)
 - [Quick Start](#quick-start)
-- [Shell Commands](#built-in-shell-commands)
-- [Examples](#examples)
-- [How it Works](#how-it-works-technical)
+- [Library App](#library-app)
+- [Shell Commands](#shell-commands)
+- [Supported Distros](#supported-distros)
+- [How it Works](#how-it-works)
 - [Tested Hardware](#tested-hardware)
+- [Security](#security)
 - [Troubleshooting](#troubleshooting)
+- [Directory Structure](#directory-structure)
 - [Contributing](#contributing)
+- [Changelog](CHANGELOG.md)
 
-### Features
+## Features
 
-- One-command rootfs builder (Debian / Alpine out of the box)
-- KUAL integration — launch Linux from the Kindle menu
-- Built-in SSH server for comfortable remote access
-- Custom shell commands (`/landscape`, `/portrait`, `/rotate`, `/ssh`, `/help`)
-- Works on any jailbroken Kindle with KUAL + kterm installed
+- Library entry instead of a launcher menu, powered by `sh_integration` from the Universal Hotfix
+- One-command rootfs builder for Debian, Alpine, Arch, Void and custom armhf tarballs
+- Automatic mount, automatic unmount when the terminal closes
+- Multiple images supported, picked inside the terminal on start
+- Built-in SSH server inside the chroot on port 2222
+- Shell helpers: `/landscape`, `/portrait`, `/rotate`, `/ssh`, `/wifi`, `/info`, `/help`
+- Works on any jailbroken Kindle with 32-bit ARM support and kterm installed
 
-### Supported Distros
+## Requirements
 
-| Distro | Status | Package Manager | Build flag |
-|--------|--------|----------------|-----------|
-| Debian Trixie | Fully tested | `apt` | `--distro debian` |
-| Alpine 3.22 | Tested | `apk` | `--distro alpine` |
-| Arch Linux ARM | Fully tested | `pacman` | `--distro arch` |
-| Void Linux | Supported (report results) | `xbps` | `--distro void` |
+- A jailbroken Kindle with the **Universal Hotfix** installed, which provides `sh_integration` (scriptlets). WinterBreak installs it by default.
+- [kterm](https://github.com/bfabiszewski/kterm) installed at `/mnt/us/extensions/kterm` or `/mnt/us/kterm`
+- A Linux host, or any host with Docker, for building the image
+- Wi-Fi on the Kindle for SSH and package downloads
 
-<details>
-<summary><b>All confirmed armv7 distros (from DistroWatch)</b></summary>
+The old KUAL extension is gone. If you used an earlier version, delete `/mnt/us/extensions/LinuxChroot` after deploying the library app.
 
-These active distros have armv7 builds and should work in chroot:
+## Migrating from KUAL
 
-| Distro | Type | Notes |
-|--------|------|-------|
-| **Void Linux** | Rolling | runit init, `xbps`, very lightweight |
-| **Alpine Linux** | Rolling | musl libc, `apk`, ~5MB base |
-| **postmarketOS** | Rolling | Alpine-based, mobile-focused |
-| **Adélie Linux** | Stable | musl libc, `apk`, desktop-oriented |
-| **AOSC OS** | Rolling | dpkg-based, armv7l optimized |
-| **Mageia** | Stable | rpm-based, Mandriva fork |
-| **SUSE Linux Enterprise** | LTS | enterprise, rpm |
-| **Exherbo** | Source-based | source-only, for devs |
-| **LibreELEC** | Stable | Kodi-only, not general purpose |
-| **OSMC** | Stable | Debian-based, media center |
-| **Bedrock Linux** | Meta | mixes packages from other distros |
+Versions before 2.0 shipped a KUAL extension. The runtime is now a library app and the KUAL folder is dead weight.
 
-> Best picks for Kindle: **Void** (fast, small), **Alpine** (tiny), **Debian** (most packages)
+1. Copy the new `kindle/` tree and the image as described in Quick Start.
+2. Delete the old extension from the Kindle: `/mnt/us/extensions/LinuxChroot`.
+3. Reboot once so the library is reindexed and the **Linux Chroot** entry appears.
+4. The old entries **Linux Chroot** and **Stop Chroot** inside KUAL disappear with the extension. The KUAL app itself is not required by this project anymore.
 
-</details>
-
-> **Any Linux distro with a 32-bit ARM rootfs works** (armv7/armhf, armv6, armv5 - all compatible). The Kindle kernel is armv7l so any 32-bit ARM binary runs. Only **aarch64 (arm64) will NOT work** - the kernel is 32-bit only.
-
----
-
-## Prerequisites
-
-- A **jailbroken** Kindle (tested on Kindle 10th gen / PW4, should work on PW3+)
-- [KUAL](https://www.mobileread.com/forums/showthread.php?t=203326) installed
-- [kterm](https://github.com/bfabiszewski/kterm) installed
-- A Linux PC (or any host with Docker, including macOS — see [Docker builder](#step-1-build-the-rootfs-image)) for building the image
-- Wi-Fi connection on Kindle (for SSH and package downloads)
-
----
+Images and the chroot shell profile from 1.x keep working, only the launcher changed. Old helper scripts such as `debian.sh`, `alpine.sh` and `start-ssh*.sh` in `/mnt/us/` are not used by the library app and can be removed.
 
 ## Quick Start
 
 ### Step 1: Build the rootfs image
 
-**One-liner (no clone needed):**
+Clone the repository, or run the builder directly:
 
 ```bash
-curl -sL https://raw.githubusercontent.com/Sqrilizz/kindle-linux-chroot/main/scripts/build_rootfs.sh | sudo bash
+git clone https://github.com/Sqrilizz/kindle-linux-chroot.git
+cd kindle-linux-chroot
+sudo bash scripts/build_rootfs.sh --distro debian --size 1024
 ```
 
-This launches the interactive menu. Or with arguments:
+The builder is interactive when called without arguments:
 
 ```bash
-curl -sL https://raw.githubusercontent.com/Sqrilizz/kindle-linux-chroot/main/scripts/build_rootfs.sh | sudo bash -s -- --distro debian --size 1024
+sudo bash scripts/build_rootfs.sh
 ```
 
-**Or clone the repo:**
+This produces `debian.ext3` in the current directory.
 
-```bash
-git clone https://github.com/sqrilizz/kindle-linux-chroot.git
-cd kindle-linux-chroot/scripts
-sudo bash build_rootfs.sh
-```
+Host dependencies:
 
-This produces a `debian.ext3` (or `alpine.ext3`) file ready for the Kindle.
-
-**Host dependencies:**
 ```bash
 # Arch Linux
 sudo pacman -S debootstrap qemu-user-static qemu-user-static-binfmt debian-archive-keyring
@@ -122,399 +100,225 @@ sudo pacman -S debootstrap qemu-user-static qemu-user-static-binfmt debian-archi
 # Ubuntu / Debian
 sudo apt install debootstrap qemu-user-static binfmt-support
 
-# macOS (use Docker)
-# See docs/docker-build.md
+# macOS or Windows
+# Use docs/docker-build.md
 ```
 
-### Step 2: Deploy to Kindle
+Builder options:
 
-Connect your Kindle via USB and copy files:
+| Option | Meaning |
+|--------|---------|
+| `--distro <name>` | `debian`, `alpine`, `arch`, `void` or `custom` |
+| `--size <MB>` | Image size, 16 to 4095 MB |
+| `--out <path>` | Output directory |
+| `--rootfs-url <url>` | Rootfs tarball URL for `custom` |
+| `--rootfs-file <path>` | Local rootfs tarball for `custom` |
+| `--sha256 <hash>` | Verify a downloaded arch, void or custom tarball |
+| `--debian-release <name>` | Debian release, default `trixie` |
+| `--alpine-release <ver>` | Alpine branch, default `v3.22` |
+| `--dns <address>` | Nameserver written into the image |
+| `--password <value>` | Root password, default `kindle` |
+| `--yes` | Do not ask for confirmation |
+| `-h, --help` | Show usage and exit |
+
+Resize an existing image later without rebuilding:
 
 ```bash
-KINDLE=/media/$USER/Kindle   # adjust to your mount point
+sudo bash scripts/resize_ext3.sh -y debian.ext3 2048
+```
 
-# Copy the rootfs image
-cp debian.ext3 $KINDLE/
+### Step 2: Deploy to the Kindle
 
-# Copy the KUAL extension
-cp -r ../extensions/LinuxChroot $KINDLE/extensions/
+Connect the Kindle over USB and copy the library app and the image. Adjust `KINDLE` to your mount point, Linux distributions use `/media/$USER/Kindle`, `/run/media/$USER/Kindle` or `~/Kindle` depending on the desktop.
 
-# Copy the SSH helper script
-cp start-ssh.sh $KINDLE/
+```bash
+KINDLE=/media/$USER/Kindle
+
+cp -r kindle/* "$KINDLE/"
+cp debian.ext3 "$KINDLE/"
 
 sync
 ```
 
-### Step 3: Launch on Kindle
+The resulting layout on the device:
 
-1. Safely eject and disconnect Kindle from USB
-2. Open **KUAL** on your Kindle
-3. Tap **Linux Chroot** → **Start Terminal**
-4. You're now in a Debian bash shell!
+```text
+/mnt/us/documents/LinuxChroot.sh
+/mnt/us/documents/LinuxChroot-Stop.sh
+/mnt/us/linuxchroot/lib.sh
+/mnt/us/linuxchroot/icon.png
+/mnt/us/linuxchroot/stop.png
+/mnt/us/debian.ext3
+```
 
-### Step 4: SSH from your PC (recommended)
+### Step 3: Launch on the Kindle
 
-The on-screen keyboard works, but SSH is way more comfortable:
+1. Eject and disconnect the Kindle
+2. Open the library, the app is indexed as **Linux Chroot**
+3. Tap it. kterm opens and the chroot mounts automatically
+4. Leave the shell with `exit` or Ctrl-D, the image unmounts on exit
+
+If several `.ext3` images are present, the terminal asks which one to start.
+
+### Step 4: SSH from your PC
 
 ```bash
-# On Kindle (in kterm), run:
+# On the Kindle, inside the chroot:
 /ssh
 
 # On your PC:
 ssh root@192.168.1.XXX -p 2222
-# Password: kindle
 ```
 
----
+## Library App
 
-## Built-in Shell Commands
+The Kindle library entry is a scriptlet: a `.sh` file in `/mnt/us/documents` that `sh_integration` indexes as a book and runs as root. The file name does not matter, the visible name comes from its metadata:
 
-Once inside the chroot, these custom commands are available:
+```sh
+#!/bin/sh
+# Name: Linux Chroot
+# Author: sqrilizz
+# Icon: /mnt/us/linuxchroot/icon.png
+```
+
+`LinuxChroot.sh` starts kterm with `LinuxChroot.sh __run <image>`. `LinuxChroot-Stop.sh` force-unmounts every chroot mounted from a loop image under `/tmp`, which is the recovery path if a terminal was killed.
+
+The shared logic lives in `/mnt/us/linuxchroot/lib.sh`: image discovery, mount and unmount, process cleanup, shell bootstrap and keyboard layout selection. There is no KUAL dependency and no `config.xml` or `menu.json`.
+
+## Shell Commands
+
+Inside the chroot:
 
 | Command | Description |
 |---------|-------------|
-| `/help` | Show all available commands |
-| `exit` | Cleanly exit the chroot |
-| `/ssh` | Start SSH server (installs dropbear if needed) |
-| `/wifi` | Show current Wi-Fi IP address |
-| `/info` | Display system info (RAM, disk, kernel) |
+| `exit` | Leave the chroot and unmount the image |
+| `/help` | List the built-in commands |
+| `/ssh` | Install and start dropbear on port 2222 |
+| `/wifi` | Show the Wi-Fi address |
+| `/info` | Memory, disk and kernel information |
+| `/landscape` | Rotate to landscape |
+| `/portrait` | Rotate to portrait |
+| `/rotate` | Toggle rotation |
 
----
+## Supported Distros
 
-## Examples
+| Distro | Status | Package manager | Build flag |
+|--------|--------|-----------------|------------|
+| Debian Trixie | Tested in CI | `apt` | `--distro debian` |
+| Alpine 3.22 | Tested in CI | `apk` | `--distro alpine` |
+| Arch Linux ARM | Tested in CI | `pacman` | `--distro arch` |
+| Void Linux | Tested in CI | `xbps` | `--distro void` |
+| Custom armhf tarball | Supported | depends | `--distro custom` |
 
-### First boot — update and install basics
+Any 32-bit ARM rootfs works: armv7, armv6 and armv5 are all 32-bit, but hard-float (`armhf`) images require a VFP-capable CPU. Every Kindle is armv7, so `armhf` is the right target. A 64-bit `aarch64` rootfs will not run, the Kindle kernel is 32-bit only.
 
-```bash
-# First thing after entering the chroot:
-apt-get update
-apt-get install -y neofetch curl wget git nano htop
-neofetch
-```
-
-### Set up SSH for remote access
-
-Instead of typing on the Kindle's tiny keyboard, SSH in from your PC:
-
-```bash
-# Inside the chroot on Kindle:
-apt-get install -y dropbear
-dropbear -R -p 0.0.0.0:2222 -B
-
-# Now from your PC:
-ssh root@192.168.1.42 -p 2222
-# Password: kindle
-```
-
-### Install Python and run scripts
+Void, Ubuntu Base and postmarketOS images work through the custom path:
 
 ```bash
-apt-get install -y python3 python3-pip
-python3 -c "print('Hello from Kindle!')"
-
-# Install packages
-pip3 install requests
-python3 -c "import requests; print(requests.get('https://ifconfig.me').text)"
-```
-
-### Run a local web server
-
-```bash
-# Serve files from the Kindle over Wi-Fi
-apt-get install -y python3
-mkdir -p /srv/www && echo "<h1>Served from Kindle!</h1>" > /srv/www/index.html
-cd /srv/www && python3 -m http.server 8080 &
-
-# Access from any device on your network:
-# http://<kindle-ip>:8080
-```
-
-### Install Node.js
-
-```bash
-apt-get install -y nodejs npm
-node -e "console.log('Node.js ' + process.version + ' running on Kindle!')"
-
-# Run a simple express server
-npm init -y && npm install express
-node -e "
-const app = require('express')();
-app.get('/', (req, res) => res.send('Hello from Kindle!'));
-app.listen(3000, () => console.log('http://0.0.0.0:3000'));
-"
-```
-
-### Compile and run C code natively on Kindle
-
-```bash
-apt-get install -y gcc make
-
-cat > hello.c << 'EOF'
-#include <stdio.h>
-#include <sys/utsname.h>
-
-int main() {
-    struct utsname buf;
-    uname(&buf);
-    printf("Hello from %s %s (%s)\n", buf.sysname, buf.release, buf.machine);
-    return 0;
-}
-EOF
-
-gcc -o hello hello.c && ./hello
-# Output: Hello from Linux 4.1.15 (armv7l)
-```
-
-### Use as a penetration testing tool
-
-```bash
-apt-get install -y nmap netcat-openbsd dnsutils whois tcpdump
-
-# Scan your local network
-nmap -sn 192.168.1.0/24
-
-# Port scan a host
-nmap -sV 192.168.1.1
-
-# DNS lookup
-dig google.com
-
-# Listen on a port
-nc -lvp 4444
-```
-
-### Run a Minecraft server (yes, really)
-
-```bash
-# Install Java (headless)
-apt-get install -y default-jre-headless
-
-# Download a lightweight MC server
-wget https://pocketmine-mp.github.io/bedrock-data/pocketmine.phar
-php pocketmine.phar
-# (Note: very slow on 256MB RAM, but it works for 1-2 players on LAN)
-```
-
-### Set up a Git server on Kindle
-
-```bash
-apt-get install -y git
-
-# Create a bare repo
-mkdir -p /srv/git/myproject.git
-cd /srv/git/myproject.git
-git init --bare
-
-# From your PC (with SSH running on Kindle):
-git remote add kindle root@<kindle-ip>:/srv/git/myproject.git
-git push kindle main
-```
-
-### Run a Telegram bot
-
-```bash
-apt-get install -y python3 python3-pip
-pip3 install python-telegram-bot
-
-cat > bot.py << 'EOF'
-from telegram import Update
-from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes
-
-async def hello(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text(f'Hello from Kindle! Uptime: {open("/proc/uptime").read().split()[0]}s')
-
-app = ApplicationBuilder().token("YOUR_BOT_TOKEN").build()
-app.add_handler(CommandHandler("hello", hello))
-app.run_polling()
-EOF
-
-python3 bot.py
-```
-
-### Use as a always-on IRC bouncer
-
-```bash
-apt-get install -y znc
-
-# First-time setup
-znc --makeconf
-# Follow the prompts, then connect from any IRC client
-```
-
-### Download torrents
-
-```bash
-apt-get install -y transmission-cli
-
-# Download a Linux ISO torrent
-transmission-cli "magnet:?xt=urn:btih:..." -w /mnt/us/downloads/
-```
-
-### Run Alpine instead of Debian (lighter)
-
-```bash
-# On your PC, build Alpine image:
-sudo ./build_rootfs.sh --distro alpine --size 256
-
-# Copy to Kindle. The KUAL extension auto-detects alpine.ext3
-# Alpine uses ~8MB base vs ~300MB for Debian
-# Package manager: apk add <package>
-```
-
-### Run Arch Linux ARM (btw I use arch)
-
-```bash
-# On your PC:
-sudo ./build_rootfs.sh --distro arch --size 2048
-
-# Copy arch.ext3 to Kindle
-# Package manager: pacman -Syu <package>
-```
-
-### Use any custom distro
-
-Got a rootfs tarball for armhf? Just point the script at it:
-
-```bash
-# From a URL (Ubuntu Base example — Debian/Alpine/Arch/Void have first-class support):
-sudo ./build_rootfs.sh --distro custom \
+sudo bash scripts/build_rootfs.sh --distro custom \
     --rootfs-url https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.2-base-armhf.tar.gz \
     --size 1024
-
-# From a local file:
-sudo ./build_rootfs.sh --distro custom \
-    --rootfs-file ~/Downloads/my-rootfs-armhf.tar.gz \
-    --size 512
-
-# The image will be named custom.ext3
-# Rename it to anything: mv custom.ext3 void.ext3
-# The KUAL extension auto-detects any .ext3 file in /mnt/us/
 ```
 
----
+## How it Works
 
-## How it works (technical)
-
-```
-┌─────────────────────────────────────┐
-│         Kindle Hardware             │
-│  (ARM Cortex-A7, 256MB RAM, e-ink)  │
-├─────────────────────────────────────┤
-│      Stock Kindle Linux Kernel      │
-│           (4.1.15)                  │
-├──────────────┬──────────────────────┤
-│ Kindle OS    │   Linux Chroot       │
-│ (Java GUI)   │   ┌────────────────┐ │
-│              │   │ debian.ext3    │ │
-│  ┌────────┐  │   │ mounted at     │ │
-│  │ KUAL   │──┼──>│ /tmp/debian    │ │
-│  │ kterm  │  │   │                │ │
-│  └────────┘  │   │ bind mounts:   │ │
-│              │   │  /dev /proc    │ │
-│              │   │  /sys          │ │
-│              │   └────────────────┘ │
-└──────────────┴──────────────────────┘
+```text
+Kindle library
+     |
+     v
+sh_integration scriptlet  ->  kterm  ->  chroot /tmp/debian
+                                            |
+                                            +-- bind /dev, /dev/pts, /proc, /sys
+                                            +-- debian.ext3 mounted read-write
 ```
 
-The key insight: Kindle already runs Linux (kernel 4.1.15). We don't replace anything — we just mount an additional filesystem and `chroot` into it. The chroot shares the host kernel, so all hardware (Wi-Fi, touchscreen, framebuffer) is accessible.
+The Kindle already runs Linux (kernel 4.1.15 on most models). The app mounts one more filesystem and calls `chroot`. The chroot shares the host kernel, so Wi-Fi, touchscreen and the framebuffer are available.
 
----
-
-## Directory Structure
-
-```
-kindle-linux-chroot/
-├── Dockerfile                  # Docker builder container
-├── README.md
-├── scripts/
-│   ├── build_rootfs.sh         # Universal rootfs builder (Debian/Alpine/Arch/Void/custom)
-│   ├── resize_ext3.sh          # Grow or shrink .ext3 images
-│   ├── build_docker.sh         # Run the builder via Docker (macOS/Windows)
-│   ├── docker_entrypoint.sh    # Container entrypoint (binfmt setup)
-│   └── start-ssh.sh            # SSH server launcher for Kindle
-├── extensions/
-│   └── LinuxChroot/            # KUAL extension
-│       ├── config.xml
-│       ├── menu.json           # Static fallback menu
-│       └── bin/
-│           ├── shell.sh        # Mount + launch kterm
-│           ├── generate_menu.sh  # Dynamic KUAL menu with mount status
-│           └── stop.sh         # Unmount chroot
-└── docs/
-    ├── screenshot.jpg
-    ├── docker-build.md         # Docker builder guide
-    ├── EXAMPLES.md
-    └── TROUBLESHOOTING.md
-```
-
----
+The launcher tries the obvious shell first, then the dynamic loader explicitly, then a static busybox copied from the Kindle. This covers images whose interpreter the old kernel refuses to resolve when starting `chroot` directly.
 
 ## Tested Hardware
 
-This project was developed and tested on the following device:
-
 | Spec | Value |
 |------|-------|
-| **Device** | Amazon Kindle 10th Generation (2019) |
-| **SoC** | NXP/Freescale i.MX7 (some units ship with i.MX6 SoloLite) |
-| **CPU** | Single-core ARM Cortex-A7/A9 @ 1 GHz, armv7l, no NEON |
-| **RAM** | 512 MB (~300 MB free after KindleOS) |
-| **Storage** | 8 GB eMMC (~6.2 GB user-accessible) |
-| **Display** | 6", 167 PPI, e-ink Carta, no frontlight on base model |
-| **Wi-Fi** | 2.4 GHz 802.11n |
-| **Bluetooth** | Yes, audio only |
-| **Kernel** | Linux 4.1.15 |
-| **Firmware** | 5.18.1 (jailbroken via WinterBreak/Mesquito) |
+| Device | Amazon Kindle 10th Generation (2019) |
+| SoC | NXP i.MX7 (some units ship i.MX6 SoloLite) |
+| CPU | Single-core ARM Cortex-A7/A9 at 1 GHz, armv7l |
+| RAM | 512 MB, about 300 MB free after KindleOS |
+| Storage | 8 GB eMMC, about 6.2 GB for user files |
+| Display | 6 inch, 167 PPI, e-ink Carta |
+| Wi-Fi | 2.4 GHz 802.11n |
+| Kernel | Linux 4.1.15 |
+| Firmware | 5.18.1.1.1, jailbroken with WinterBreak |
 
-### Should also work on:
+Should also work on Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generation Basic. Older models with 256 MB RAM are supported but tight: Alpine or a minimal Debian image is the realistic choice there.
 
-- Kindle Paperwhite 3 (PW3 / Voyage) — same SoC family
-- Kindle Paperwhite 4 (PW4, 2018) — i.MX 6SoloLite, 300 PPI
-- Kindle Paperwhite 5 (PW5, 2021) — i.MX 7, newer kernel
-- Kindle Basic 8th/10th gen — same architecture
-- Any jailbroken Kindle with `armhf` kernel and KUAL support
+## Security
 
-> If you test on a different model, please open an issue or PR with your results!
-
----
+- The root password inside the image defaults to `kindle`. Change it with `--password` or inside the chroot.
+- `/ssh` starts dropbear on `0.0.0.0:2222` with root password login enabled. Use a real password before joining untrusted networks, or only start SSH on networks you control.
+- No image is verified for Debian or Alpine beyond the distribution's own package signatures. Arch, Void and custom downloads accept `--sha256`.
+- `sh_integration` runs every `.sh` file in `/mnt/us/documents` as root when it is opened. Keep that folder free of scripts you do not trust.
+- The builder and the launcher both run as root. Read the scripts before running them.
 
 ## Troubleshooting
 
 | Problem | Solution |
 |---------|----------|
-| "Cannot mount ext3" | Make sure the image file isn't corrupted. Re-run `build_rootfs.sh` |
-| No internet in chroot | Check `/etc/resolv.conf` inside chroot. Run: `echo "nameserver 8.8.8.8" > /etc/resolv.conf` |
-| `apt-get` hangs | Kindle Wi-Fi may have dropped. Reconnect and retry |
-| kterm won't launch | Ensure kterm extension is installed correctly in `/mnt/us/extensions/kterm/` |
-| SSH connection refused | Run `/ssh` inside the chroot first. Check Kindle is on Wi-Fi |
-| Out of disk space | Build a larger image: `--size 2048` for 2GB |
-| Screen rotation doesn't work | Your Kindle model may not support `/sys/class/graphics/fb0/rotate` |
+| No **Linux Chroot** entry in the library | The Universal Hotfix or `sh_integration` is missing. Check with `sqlite3 /var/local/appreg.db "select name from properties where handlerId='com.notmarek.shell_integration.launcher';"`, then run `sh /mnt/us/documents/LinuxChroot.sh` from kterm |
+| No `.ext3` image found | Copy the image to `/mnt/us/`, the name must end with `.ext3` |
+| kterm does not start | Install kterm to `/mnt/us/extensions/kterm`, or point `CHROOT_KTERM_CANDIDATES` at it |
+| Mount fails | Rebuild the image, or run the **Linux Chroot Stop** entry to clear a stale mount |
+| No internet inside | Check `/etc/resolv.conf` in the chroot, rebuild with `--dns` |
+| `Exec format error` | Handled by the launcher, report the model and image if it still happens |
+| Out of disk space | Rebuild with a larger `--size` |
+| Rotation fails | Your model may not expose `/sys/class/graphics/fb0/rotate` |
 
----
+More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 
-## Limitations
+## Directory Structure
 
-- **Kernel version is fixed** — you use whatever kernel Kindle ships with (4.1.15 on most models). You cannot load custom kernel modules.
-- **RAM is limited** — 256MB total, shared with Kindle OS. Don't run heavy workloads.
-- **No systemd** — the kernel is too old and PID 1 is Kindle's init. Services must be started manually.
-- **No GPU acceleration** — framebuffer only, no OpenGL.
-- **Storage is slow** — internal eMMC is not fast. Large `apt` operations take time.
-
----
+```text
+kindle-linux-chroot/
+├── CHANGELOG.md
+├── Dockerfile
+├── kindle/                         # copy to /mnt/us/
+│   ├── documents/
+│   │   ├── LinuxChroot.sh          # library app
+│   │   └── LinuxChroot-Stop.sh     # recovery entry
+│   └── linuxchroot/
+│       ├── lib.sh                  # shared runtime
+│       ├── icon.png
+│       └── stop.png
+├── scripts/
+│   ├── build_rootfs.sh             # Debian, Alpine, Arch, Void, custom
+│   ├── resize_ext3.sh              # grow or shrink an image
+│   ├── build_docker.sh             # run the builder in Docker
+│   └── docker_entrypoint.sh
+├── tests/
+│   └── lib_test.sh
+├── docs/
+│   ├── EXAMPLES.md
+│   ├── TROUBLESHOOTING.md
+│   ├── docker-build.md
+│   └── screenshot.jpg
+└── .github/workflows/ci.yml
+```
 
 ## Contributing
 
-PRs welcome! Automation notes:
-- CI (`.github/workflows/ci.yml`) runs shellcheck plus full smoke builds of debian, alpine, void and a resize-tool test on every push
-- If your shell script changes, run `shellcheck` locally first - CI is strict
+```bash
+shellcheck -S warning scripts/*.sh kindle/linuxchroot/lib.sh kindle/documents/*.sh tests/*.sh
+sh tests/lib_test.sh
+```
 
----
+CI runs shellcheck and dash syntax checks, the library tests, smoke builds of Debian, Alpine, Arch, Void and a custom rootfs, the resize tool, and a Docker image build. Scriptlets must keep `# Name:` and a valid `# Icon:` path, the metadata check enforces it.
 
 ## Credits
 
-- [KUAL](https://www.mobileread.com/forums/showthread.php?t=203326) by knc1
+- [KUAL](https://www.mobileread.com/forums/showthread.php?t=203326) by knc1 and ixtab, replaced here by library scriptlets
+- [sh_integration](https://github.com/KindleModding/sh_integration) by notmarek
 - [kterm](https://github.com/bfabiszewski/kterm) by bfabiszewski
-- Kindle jailbreak community at [MobileRead](https://www.mobileread.com/forums/forumdisplay.php?f=150) & [Dammit Jeff](https://discord.gg/zqkPvPzMgy)
+- Kindle jailbreak community at [MobileRead](https://www.mobileread.com/forums/forumdisplay.php?f=150) and [KindleModding](https://kindlemodding.org/)
 
 ## License
 

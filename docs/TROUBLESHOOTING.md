@@ -1,70 +1,91 @@
 # Troubleshooting
 
-## Common Issues
+## The library has no Linux Chroot entry
 
-| Problem | Solution |
-|---------|----------|
-| "Cannot mount ext3" | Image file corrupted. Re-run `build_rootfs.sh` |
-| No internet in chroot | `echo "nameserver 8.8.8.8" > /etc/resolv.conf` |
-| `apt-get` hangs | Wi-Fi dropped. Reconnect and retry |
-| kterm won't launch | Check `/mnt/us/extensions/kterm/` exists |
-| SSH connection refused | Run `/ssh` first. Check Wi-Fi is connected |
-| Out of disk space | Rebuild with `--size 2048` for 2GB |
-| Screen rotation fails | Your model may not support `/sys/class/graphics/fb0/rotate` |
-| `tar: No space left on device` (Arch) | Use `--size 2048` minimum for Arch |
-| Chroot says "exec format error" | `qemu-arm-static` not installed or binfmt not registered |
+The entry is a scriptlet, which needs `sh_integration` from the Universal Hotfix. Without it the file is just an unrecognised document.
 
-## Fixing DNS
-
-If packages won't download:
+Check from kterm:
 
 ```bash
-rm -f /etc/resolv.conf
-echo "nameserver 8.8.8.8" > /etc/resolv.conf
-echo "nameserver 1.1.1.1" >> /etc/resolv.conf
+sqlite3 /var/local/appreg.db "select name from properties where handlerId='com.notmarek.shell_integration.launcher';"
+sh /mnt/us/documents/LinuxChroot.sh
 ```
 
-## Resizing an image
+The query must print the launcher properties. If it is empty, install or reinstall the hotfix for your firmware, then reboot so the library is reindexed. Running the script manually proves that the app itself works.
 
-If you run out of space, create a bigger image and copy data:
+## kterm does not open
+
+The launcher looks for `/mnt/us/extensions/kterm/bin/kterm` and `/mnt/us/kterm/bin/kterm`. Install kterm or point it elsewhere:
 
 ```bash
-# On your PC:
-dd if=/dev/zero of=bigger.ext3 bs=1M count=2048
-mkfs.ext3 -F bigger.ext3
-
-mkdir -p /tmp/old /tmp/new
-mount -o loop old.ext3 /tmp/old
-mount -o loop bigger.ext3 /tmp/new
-cp -a /tmp/old/* /tmp/new/
-umount /tmp/old /tmp/new
-mv bigger.ext3 debian.ext3
+CHROOT_KTERM_CANDIDATES="/mnt/us/extensions/kterm" sh /mnt/us/documents/LinuxChroot.sh
 ```
 
-## Kindle won't wake up after chroot
+## No .ext3 image found
 
-If Kindle seems frozen:
-1. Hold power button for 40 seconds (hard reset)
-2. The chroot doesn't affect Kindle OS boot
+The image must sit directly in `/mnt/us/` and end with `.ext3`. Build one with `scripts/build_rootfs.sh`, copy it over USB, eject safely.
+
+## Mount fails or the image is busy
+
+Open **Linux Chroot Stop** in the library. It unmounts every loop-mounted chroot under `/tmp` and kills processes still using it. From kterm the same cleanup is:
+
+```bash
+sh /mnt/us/documents/LinuxChroot-Stop.sh
+```
+
+## Exec format error
+
+The launcher already handles it: direct `chroot`, then an explicit dynamic loader, then a static busybox copied from the Kindle. If all three fail, the image is likely `aarch64` instead of 32-bit ARM. Check with:
+
+```bash
+file /mnt/us/debian.ext3
+```
+
+An `armhf`, `armv7` or `armel` rootfs is required.
+
+## No internet inside the chroot
+
+```bash
+cat /etc/resolv.conf
+echo "nameserver 1.1.1.1" > /etc/resolv.conf
+```
+
+To bake a nameserver into the image, rebuild with `--dns 1.1.1.1`.
+
+## apt-get or apk hangs
+
+The Kindle Wi-Fi may have dropped. Reconnect, then retry. Large operations on the internal eMMC are slow by design.
+
+## Out of disk space
+
+Rebuild with a larger image, for example `--size 2048`. Arch needs at least 2048 MB. The image file cannot exceed 4095 MB on the FAT partition.
+
+## Resizing an existing image
+
+```bash
+sudo bash scripts/resize_ext3.sh -y debian.ext3 2048
+```
+
+The image must not be mounted. Growing is safe. Shrinking refuses to run when the data would not fit.
+
+## Rotation fails
+
+Some models do not expose `/sys/class/graphics/fb0/rotate`. `/landscape`, `/portrait` and `/rotate` simply report a failure there.
+
+## Kindle seems frozen
+
+Hold the power button for 40 seconds. A chroot cannot break the stock system on boot, the image is only a file on the USB partition.
 
 ## Freeing RAM
 
-Kindle OS uses ~200MB. To free more:
+KindleOS takes about 200 MB. Stopping the framework frees more but kills the GUI:
 
 ```bash
-# Stop the Kindle framework (saves ~100MB but kills GUI)
 stop framework
-# Restart it later:
+# later
 start framework
 ```
 
-## Logs
+## OTA updates
 
-Check what's happening:
-
-```bash
-dmesg | tail -20
-cat /proc/mounts | grep ext3
-free -m
-df -h
-```
+A firmware update can remove the jailbreak. If OTA blocking matters, keep the standard jailbreak OTA blockers installed and use airplane mode while you do not need Wi-Fi.

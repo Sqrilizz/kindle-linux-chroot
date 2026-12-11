@@ -1,50 +1,51 @@
-# Building with Docker (macOS / Windows / Linux)
+# Building with Docker
 
-This is for hosts that cannot run the native `build_rootfs.sh` — most live on macOS, Windows, or Linux distros without debootstrap/qemu packages.
+Use this on hosts that cannot run `build_rootfs.sh` natively: macOS, Windows, or Linux distributions without debootstrap and qemu packages.
 
 ## Requirements
 
-- Docker Desktop or docker engine with `--privileged` support (default everywhere)
-- ~2 GB free disk space per image
+- Docker with privileged container support
+- About 2 GB of free disk space per image
 
 ## Quick start
 
 ```bash
 git clone https://github.com/Sqrilizz/kindle-linux-chroot.git
-cd kindle-linux-chroot/scripts
+cd kindle-linux-chroot
 
-# Debian build (works out of the box)
-./build_docker.sh --distro debian --size 1024
-
-# Alpine build
-./build_docker.sh --distro alpine --size 256
-
-# Arch build
-./build_docker.sh --distro arch --size 2048
-
-# Void build
-./build_docker.sh --distro void --size 1024
+./scripts/build_docker.sh --distro debian --size 1024
+./scripts/build_docker.sh --distro alpine --size 256
+./scripts/build_docker.sh --distro arch --size 2048
+./scripts/build_docker.sh --distro void --size 1024
 ```
 
-Without arguments the interactive menu is used:
+Every option of `scripts/build_rootfs.sh` is forwarded unchanged, including `--dns`, `--password`, `--sha256` and `--yes`.
+
+Without arguments the interactive builder runs:
 
 ```bash
-./build_docker.sh
+./scripts/build_docker.sh
 ```
 
-The built `.ext3` image lands in the repo directory. Interactive `read` prompts (when running without arguments) require a TTY — on macOS/Windows run the resulting command in a normal terminal, not CI.
+The interactive prompts need a terminal, run it directly, not from CI.
 
-## Why --privileged?
+## Why privileged
 
-The builder needs two things that only a privileged container can do:
+The builder needs two capabilities that a normal container does not have:
 
-1. Mount the new `.ext3` file as a loop device
-2. Register the ARM binfmt handlers (via `qemu-user-static`, installed at container run time) so the armhf `debootstrap` second stage can run
+1. Mount the freshly created `.ext3` file as a loop device
+2. Register ARM binfmt handlers so armhf binaries of the second stage can run
+
+ARM handlers are registered at container start, not at image build time, because the registration only succeeds in a privileged container.
+
+## Output
+
+Images land in the repository directory, which is mounted at `/work` inside the container. A custom `--out` must point inside the repository.
 
 ## Troubleshooting
 
-**`operation not permitted`** — the Docker daemon cannot start privileged containers. Docker Desktop must be installed natively for your platform (e.g. Docker Desktop for macOS, not just remote docker CLI).
+`operation not permitted` means the daemon cannot start privileged containers. Docker Desktop must be installed natively for the platform.
 
-**No files on the host** — the image is written into the repo mount (`/work`). If you passed a custom `--out`, it must point inside the repo directory mounted in the container.
+`No files on the host` usually means `--out` pointed outside the mounted repository.
 
-**Files owned by root** — `build_docker.sh` automatically chowns the created `.ext3` image; if you passed a custom `--out`, fix ownership with `sudo chown $USER:$(id -g) <image>`.
+Root-owned files are fixed automatically: `build_docker.sh` chowns every `*.ext3` in the repository to the calling user.

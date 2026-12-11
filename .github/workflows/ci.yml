@@ -6,6 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -15,13 +22,35 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
 
-      - name: Syntax check
+      - name: Parse host scripts
+        run: bash -n scripts/*.sh
+
+      - name: Parse device scripts
         run: |
-          bash -n scripts/*.sh
-          sh -n extensions/LinuxChroot/bin/*.sh
+          for file in kindle/linuxchroot/lib.sh kindle/documents/*.sh tests/*.sh; do
+            dash -n "$file"
+          done
 
       - name: Shellcheck
-        run: shellcheck scripts/*.sh extensions/LinuxChroot/bin/*.sh
+        run: |
+          shellcheck -S warning scripts/*.sh kindle/linuxchroot/lib.sh kindle/documents/*.sh tests/*.sh
+
+      - name: Check scriptlet metadata
+        run: |
+          for file in kindle/documents/*.sh; do
+            grep -q '^# Name: ' "$file"
+            icon=$(sed -n 's/^# Icon: //p' "$file")
+            [ -n "$icon" ]
+            icon_path="kindle/${icon#/mnt/us/}"
+            test -f "$icon_path"
+          done
+
+  lib-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run library tests
+        run: sh tests/lib_test.sh
 
   build-alpine:
     runs-on: ubuntu-latest
@@ -29,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install qemu and binfmt (needed to run busybox inside the rootfs)
+      - name: Install builder dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binfmt-support
 
       - name: Build alpine.ext3
@@ -38,10 +67,11 @@ jobs:
       - name: Verify image contents
         run: |
           debugfs -R "cat /etc/profile.d/kindle.sh" alpine.ext3 > /tmp/profile.sh
-          bash -n /tmp/profile.sh
+          dash -n /tmp/profile.sh
           ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' /tmp/profile.sh
           debugfs -R "cat /etc/apk/repositories" alpine.ext3 | grep -q dl-cdn.alpinelinux.org
-          echo "alpine image OK"
+          debugfs -R "cat /etc/shadow" alpine.ext3 | grep -q '^root:\$'
+          echo "alpine image ok"
 
   build-debian:
     runs-on: ubuntu-latest
@@ -58,10 +88,11 @@ jobs:
       - name: Verify image contents
         run: |
           debugfs -R "cat /etc/profile.d/kindle.sh" debian.ext3 > /tmp/profile.sh
-          bash -n /tmp/profile.sh
+          dash -n /tmp/profile.sh
           ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' /tmp/profile.sh
           debugfs -R "cat /etc/apt/sources.list" debian.ext3 | grep -q trixie
-          echo "debian image OK"
+          debugfs -R "ls -l /usr/sbin/chpasswd" debian.ext3
+          echo "debian image ok"
 
   build-void:
     runs-on: ubuntu-latest
@@ -78,9 +109,52 @@ jobs:
       - name: Verify image contents
         run: |
           debugfs -R "cat /etc/profile.d/kindle.sh" void.ext3 > /tmp/profile.sh
-          bash -n /tmp/profile.sh
+          dash -n /tmp/profile.sh
           ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' /tmp/profile.sh
-          echo "void image OK"
+          echo "void image ok"
+
+  build-arch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install builder dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binfmt-support curl
+
+      - name: Build arch.ext3
+        run: sudo bash scripts/build_rootfs.sh --distro arch --size 2048
+
+      - name: Verify image contents
+        run: |
+          debugfs -R "cat /etc/profile.d/kindle.sh" arch.ext3 > /tmp/profile.sh
+          dash -n /tmp/profile.sh
+          ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' /tmp/profile.sh
+          echo "arch image ok"
+
+  build-custom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install builder dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq qemu-user-static binfmt-support
+
+      - name: Prepare a minimal rootfs
+        run: |
+          mkdir -p /tmp/rootfs/etc
+          echo "name=fake" > /tmp/rootfs/etc/os-release
+          tar -czf /tmp/fake-rootfs.tar.gz -C /tmp/rootfs .
+
+      - name: Build custom.ext3
+        run: sudo bash scripts/build_rootfs.sh --distro custom --rootfs-file /tmp/fake-rootfs.tar.gz --size 64
+
+      - name: Verify image contents
+        run: |
+          debugfs -R "cat /etc/os-release" custom.ext3 | grep -q fake
+          debugfs -R "cat /etc/profile.d/kindle.sh" custom.ext3 | grep -q 'Kindle Custom'
+          echo "custom image ok"
 
   resize-tool:
     runs-on: ubuntu-latest
@@ -90,20 +164,39 @@ jobs:
 
       - name: Prepare test image
         run: |
-          # root-owned: the resize script itself runs under sudo
           sudo truncate -s 64M /tmp/test.ext3
           sudo mkfs.ext3 -F /tmp/test.ext3
 
-      - name: Grow 64MB -> 128MB
+      - name: Grow 64MB to 128MB
         run: |
-          echo y | sudo bash scripts/resize_ext3.sh /tmp/test.ext3 128
-          ACTUAL=$(stat -c%s /tmp/test.ext3)
-          echo "size=[$ACTUAL]"
-          [ "$ACTUAL" -eq $((128 * 1048576)) ]
+          sudo bash scripts/resize_ext3.sh -y /tmp/test.ext3 128
+          actual=$(stat -c%s /tmp/test.ext3)
+          echo "size=$actual"
+          [ "$actual" -eq $((128 * 1048576)) ]
 
-      - name: Shrink 128MB -> 48MB
+      - name: Shrink 128MB to 48MB
         run: |
-          echo y | sudo bash scripts/resize_ext3.sh /tmp/test.ext3 48
-          ACTUAL=$(stat -c%s /tmp/test.ext3)
-          echo "size=[$ACTUAL]"
-          [ "$ACTUAL" -le $((48 * 1048576)) ] && [ "$ACTUAL" -gt $((44 * 1048576)) ]
+          sudo bash scripts/resize_ext3.sh -y /tmp/test.ext3 48
+          actual=$(stat -c%s /tmp/test.ext3)
+          echo "size=$actual"
+          [ "$actual" -le $((48 * 1048576)) ] && [ "$actual" -gt $((44 * 1048576)) ]
+
+      - name: Refuse invalid size
+        run: |
+          if sudo bash scripts/resize_ext3.sh -y /tmp/test.ext3 12abc; then exit 1; fi
+
+      - name: Refuse shrink below used data
+        run: |
+          sudo mkdir -p /tmp/mnt
+          sudo mount -o loop /tmp/test.ext3 /tmp/mnt
+          sudo dd if=/dev/zero of=/tmp/mnt/fill bs=1M count=30 status=none
+          sudo umount /tmp/mnt
+          if sudo bash scripts/resize_ext3.sh -y /tmp/test.ext3 16; then exit 1; fi
+
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build builder image
+        run: docker build -t kindle-linux-chroot-builder .

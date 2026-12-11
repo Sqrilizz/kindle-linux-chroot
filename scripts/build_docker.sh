@@ -1,33 +1,44 @@
 #!/usr/bin/env bash
-set -e
-
-# Run build_rootfs.sh inside Docker: works on Linux, macOS and Windows.
-# Usage is identical to build_rootfs.sh:
-#
-#   ./build_docker.sh --distro debian --size 1024
-#   ./build_docker.sh --distro alpine --size 256
-#
-# The resulting *.ext3 file appears in the repo directory (mount = repo).
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
 IMAGE="kindle-linux-chroot-builder"
+OWNER="${SUDO_UID:-$(id -u)}:${SUDO_GID:-$(id -g)}"
+
+usage() {
+    cat <<'USAGE'
+Usage: build_docker.sh [build_rootfs.sh options]
+
+Builds a Kindle rootfs image inside Docker. Arguments are passed to
+build_rootfs.sh unchanged, for example:
+
+  ./build_docker.sh --distro debian --size 1024
+  ./build_docker.sh --distro alpine --size 256
+
+Any --out directory must be inside the repository directory.
+USAGE
+}
 
 command -v docker >/dev/null 2>&1 || {
-    echo "Error: docker is not installed. See https://docs.docker.com/get-docker/"
+    printf 'error: docker is not installed, see https://docs.docker.com/get-docker/\n' >&2
     exit 1
 }
 
-echo "[*] Building container image (${IMAGE})..."
+case ${1:-} in
+    -h|--help)
+        usage
+        exit 0
+        ;;
+esac
+
+printf 'Building container image %s\n' "$IMAGE"
 docker build -t "$IMAGE" "$REPO_DIR"
 
-echo "[*] Building rootfs container..."
-# --privileged is required for loop mounts and binfmt registration
+printf 'Running the rootfs build\n'
 docker run --rm --privileged -v "$REPO_DIR":/work -w /work "$IMAGE" "$@"
 
-# Files are created as root inside the container - give them back to the user.
-# Only top-level *.ext3 images are touched, nothing else is chowned.
-docker run --rm -v "$REPO_DIR":/chown alpine sh -c \
-    "chown '$(id -u):$(id -g)' /chown/*.ext3 2>/dev/null || true"
+docker run --rm -v "$REPO_DIR":/chown alpine \
+    sh -c "find /chown -name '*.ext3' -exec chown '$OWNER' {} +" || true
 
-echo "[*] Done. Image(s) ready in ${REPO_DIR}"
+printf 'Finished, images are in %s\n' "$REPO_DIR"

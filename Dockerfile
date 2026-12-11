@@ -1,6 +1,3 @@
-# Container used to build Kindle rootfs images on any host with Docker,
-# including macOS and Windows (binfmt for armhf is registered at run time,
-# which requires a privileged container).
 FROM debian:trixie-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
