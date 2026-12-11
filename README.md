@@ -181,7 +181,7 @@ The Kindle library entry is a scriptlet: a `.sh` file in `/mnt/us/documents` tha
 # Icon: /mnt/us/linuxchroot/icon.png
 ```
 
-`LinuxChroot.sh` starts kterm with `LinuxChroot.sh __run <image>`. `LinuxChroot-Stop.sh` force-unmounts every chroot mounted from a loop image under `/tmp`, which is the recovery path if a terminal was killed.
+`LinuxChroot.sh` starts kterm with `LinuxChroot.sh __run`. The image is chosen inside the terminal: automatically when only one `.ext3` file exists, with a numbered list otherwise. `LinuxChroot-Stop.sh` force-unmounts every chroot mounted from a loop image under `/tmp`, which is the recovery path if a terminal was killed.
 
 The shared logic lives in `/mnt/us/linuxchroot/lib.sh`: image discovery, mount and unmount, process cleanup, shell bootstrap and keyboard layout selection. There is no KUAL dependency and no `config.xml` or `menu.json`.
 

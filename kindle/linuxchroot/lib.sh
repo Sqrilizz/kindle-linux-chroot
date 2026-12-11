@@ -255,13 +255,8 @@ chroot_launch_start() {
         printf 'kterm not found in: %s\n' "$CHROOT_KTERM_CANDIDATES"
         return 1
     fi
-    if [ "$chroot_count" -eq 1 ]; then
-        chroot_selected=$(chroot_image_at 1)
-    else
-        chroot_selected=""
-    fi
     chroot_layout=$(chroot_keyboard_layout "$chroot_kterm")
-    chroot_command="sh '$chroot_script' __run '$chroot_selected'"
+    chroot_command="sh $chroot_script __run"
     export TERM=xterm
     export TERMINFO="$chroot_kterm/vte/terminfo"
     if [ -n "$chroot_layout" ]; then
@@ -269,9 +264,7 @@ chroot_launch_start() {
     else
         "$chroot_kterm/bin/kterm" -e "$chroot_command"
     fi
-    if [ -n "$chroot_selected" ]; then
-        chroot_unmount "$(chroot_mount_point "$chroot_selected")" >/dev/null 2>&1
-    fi
+    chroot_stop_all >/dev/null 2>&1
 }
 
 chroot_stop_all() {

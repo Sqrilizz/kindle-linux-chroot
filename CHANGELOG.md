@@ -29,6 +29,7 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 ### Fixed
 
+- kterm `-e` splits its argument on spaces and ignores quotes, so the app now passes a fixed unquoted command and selects the image inside the terminal
 - Rootfs builds no longer require `curl` when only `wget` is available
 - Alpine and Void builds no longer fail on missing binfmt handlers without a clear message
 - The resize tool no longer aborts on a filesystem that `e2fsck -p` fixed

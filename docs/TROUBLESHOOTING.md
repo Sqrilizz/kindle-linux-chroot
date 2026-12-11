@@ -21,6 +21,12 @@ The launcher looks for `/mnt/us/extensions/kterm/bin/kterm` and `/mnt/us/kterm/b
 CHROOT_KTERM_CANDIDATES="/mnt/us/extensions/kterm" sh /mnt/us/documents/LinuxChroot.sh
 ```
 
+If kterm opens and closes immediately, run the app from kterm to see the error without the library wrapper:
+
+```bash
+sh /mnt/us/documents/LinuxChroot.sh
+```
+
 ## No .ext3 image found
 
 The image must sit directly in `/mnt/us/` and end with `.ext3`. Build one with `scripts/build_rootfs.sh`, copy it over USB, eject safely.
