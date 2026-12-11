@@ -178,8 +178,10 @@ The Kindle library entry is a scriptlet: a `.sh` file in `/mnt/us/documents` tha
 #!/bin/sh
 # Name: Linux Chroot
 # Author: sqrilizz
-# Icon: /mnt/us/linuxchroot/icon.png
+# Icon: data:image/png;base64,iVBORw0KGgo...
 ```
+
+The icon is embedded as a data URI, the same format the other scriptlets on the device use, so the library can generate the cover without extra files. The launcher writes `/mnt/us/linuxchroot/last-run.log` on every start, which is the first place to look when something fails.
 
 `LinuxChroot.sh` starts kterm with `LinuxChroot.sh __run`. The image is chosen inside the terminal: automatically when only one `.ext3` file exists, with a numbered list otherwise. `LinuxChroot-Stop.sh` force-unmounts every chroot mounted from a loop image under `/tmp`, which is the recovery path if a terminal was killed.
 
@@ -270,6 +272,7 @@ Should also work on Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generat
 | Mount fails | Rebuild the image, or run the **Linux Chroot Stop** entry to clear a stale mount |
 | No internet inside | Check `/etc/resolv.conf` in the chroot, rebuild with `--dns` |
 | `Exec format error` | Handled by the launcher, report the model and image if it still happens |
+| `Linux Chroot is already running` | A terminal is already open or the lock is stale, run **Linux Chroot Stop** and retry |
 | Out of disk space | Rebuild with a larger `--size` |
 | Rotation fails | Your model may not expose `/sys/class/graphics/fb0/rotate` |
 

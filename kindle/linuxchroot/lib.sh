@@ -5,6 +5,19 @@ CHROOT_MOUNT_ROOT=${CHROOT_MOUNT_ROOT:-/tmp}
 CHROOT_KTERM_CANDIDATES=${CHROOT_KTERM_CANDIDATES:-"/mnt/us/extensions/kterm /mnt/us/kterm"}
 CHROOT_DPI_HIGH=290
 CHROOT_DPI_MID=200
+CHROOT_LOG=${CHROOT_LOG:-/mnt/us/linuxchroot/last-run.log}
+CHROOT_LOCK=${CHROOT_LOCK:-/tmp/linuxchroot.lock}
+
+chroot_log() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$CHROOT_LOG" 2>/dev/null
+}
+
+chroot_running() {
+    [ -f "$CHROOT_LOCK" ] || return 1
+    chroot_running_pid=$(cat "$CHROOT_LOCK" 2>/dev/null)
+    [ -n "$chroot_running_pid" ] || return 1
+    kill -0 "$chroot_running_pid" 2>/dev/null
+}
 
 chroot_image_paths() {
     for chroot_image in "$CHROOT_IMAGE_DIR"/*.ext3; do
@@ -103,10 +116,12 @@ chroot_unmount() {
         chroot_umount_path "$chroot_mnt"
     fi
     if chroot_is_mounted "$chroot_mnt"; then
+        chroot_log "still mounted: $chroot_mnt"
         printf 'Still mounted: %s\n' "$chroot_mnt"
         return 1
     fi
     rmdir "$chroot_mnt" 2>/dev/null
+    chroot_log "unmounted: $chroot_mnt"
     printf 'Unmounted %s\n' "$chroot_mnt"
 }
 
@@ -175,6 +190,7 @@ chroot_run_shell() {
     for chroot_shell in /bin/bash /usr/bin/bash /bin/ash /bin/sh; do
         [ -x "$chroot_mnt$chroot_shell" ] || continue
         if chroot_shell_works "$chroot_mnt" "$chroot_shell"; then
+            chroot_log "running $chroot_shell"
             chroot "$chroot_mnt" "$chroot_shell" -l
             return $?
         fi
@@ -185,15 +201,18 @@ chroot_run_shell() {
         for chroot_shell in /bin/bash /usr/bin/bash /bin/ash /bin/sh; do
             [ -x "$chroot_mnt$chroot_shell" ] || continue
             if chroot "$chroot_mnt" "$chroot_loader_path" "$chroot_shell" -c true >/dev/null 2>&1; then
+                chroot_log "running $chroot_shell through $chroot_loader_path"
                 chroot "$chroot_mnt" "$chroot_loader_path" "$chroot_shell" -l
                 return $?
             fi
         done
     fi
     chroot_busybox=$(chroot_host_busybox) || {
+        chroot_log "no usable shell found in $chroot_mnt"
         printf 'No usable shell found in %s\n' "$chroot_mnt"
         return 1
     }
+    chroot_log "running busybox shell from $chroot_busybox"
     cp "$chroot_busybox" "$chroot_mnt/.linuxchroot-busybox" || return 1
     chmod 755 "$chroot_mnt/.linuxchroot-busybox" || return 1
     chroot "$chroot_mnt" /.linuxchroot-busybox sh -l
@@ -233,14 +252,26 @@ chroot_run() {
     if [ -z "$chroot_image" ]; then
         chroot_image=$(chroot_pick_image) || return 1
     fi
+    if chroot_running; then
+        chroot_log "already running with pid $chroot_running_pid"
+        printf 'Linux Chroot is already running\n'
+        return 0
+    fi
+    printf '%s\n' "$$" > "$CHROOT_LOCK" 2>/dev/null
+    chroot_log "selected image: $chroot_image"
     printf 'Mounting %s\n' "$chroot_image"
     if ! chroot_mount "$chroot_image"; then
+        chroot_log "mount failed: $chroot_image"
         printf 'Failed to mount %s\n' "$chroot_image"
+        rm -f "$CHROOT_LOCK"
         return 1
     fi
     chroot_mnt=$(chroot_mount_point "$chroot_image")
+    chroot_log "mounted $chroot_image at $chroot_mnt"
     chroot_run_shell "$chroot_mnt"
+    chroot_log "shell finished: $?"
     chroot_unmount "$chroot_mnt"
+    rm -f "$CHROOT_LOCK"
 }
 
 chroot_launch_start() {
@@ -249,26 +280,30 @@ chroot_launch_start() {
         /*) ;;
         *) chroot_script="$(pwd)/$chroot_script" ;;
     esac
+    chroot_log "launch requested: $chroot_script"
     chroot_count=$(chroot_image_count)
     if [ "$chroot_count" -eq 0 ]; then
+        chroot_log "no image found in $CHROOT_IMAGE_DIR"
         printf 'No .ext3 image found in %s\n' "$CHROOT_IMAGE_DIR"
         return 1
     fi
     chroot_kterm=$(chroot_find_kterm)
     if [ -z "$chroot_kterm" ]; then
+        chroot_log "kterm not found in: $CHROOT_KTERM_CANDIDATES"
         printf 'kterm not found in: %s\n' "$CHROOT_KTERM_CANDIDATES"
         return 1
     fi
     chroot_layout=$(chroot_keyboard_layout "$chroot_kterm")
     chroot_command="sh $chroot_script __run"
+    chroot_log "starting kterm: $chroot_command"
     export TERM=xterm
     export TERMINFO="$chroot_kterm/vte/terminfo"
     if [ -n "$chroot_layout" ]; then
-        "$chroot_kterm/bin/kterm" -l "$chroot_layout" -e "$chroot_command"
+        "$chroot_kterm/bin/kterm" -l "$chroot_layout" -e "$chroot_command" &
     else
-        "$chroot_kterm/bin/kterm" -e "$chroot_command"
+        "$chroot_kterm/bin/kterm" -e "$chroot_command" &
     fi
-    chroot_stop_all >/dev/null 2>&1
+    chroot_log "kterm launched"
 }
 
 chroot_stop_all() {

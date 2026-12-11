@@ -41,8 +41,10 @@ jobs:
             grep -q '^# Name: ' "$file"
             icon=$(sed -n 's/^# Icon: //p' "$file")
             [ -n "$icon" ]
-            icon_path="kindle/${icon#/mnt/us/}"
-            test -f "$icon_path"
+            case $icon in
+              data:image/*) ;;
+              *) test -f "kindle/${icon#/mnt/us/}" ;;
+            esac
           done
 
   lib-test:

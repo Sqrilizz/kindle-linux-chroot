@@ -18,6 +18,8 @@ chmod +x "$TEST_DIR/kterm/bin/kterm"
 export CHROOT_IMAGE_DIR="$TEST_DIR/images"
 export CHROOT_MOUNT_ROOT="$TEST_DIR/mnt"
 export CHROOT_KTERM_CANDIDATES="$TEST_DIR/kterm"
+export CHROOT_LOG="$TEST_DIR/run.log"
+export CHROOT_LOCK="$TEST_DIR/run.lock"
 export KTERM_ARGS_FILE="$TEST_DIR/kterm-args"
 . "$REPOSITORY_DIR/kindle/linuxchroot/lib.sh"
 
@@ -45,10 +47,32 @@ fi
 CHROOT_IMAGE_DIR="$TEST_DIR/images"
 
 chroot_launch_start /mnt/us/documents/LinuxChroot.sh
+chroot_wait=0
+while [ ! -f "$KTERM_ARGS_FILE" ] && [ "$chroot_wait" -lt 50 ]; do
+    sleep 0.1
+    chroot_wait=$((chroot_wait + 1))
+done
 [ "$(cat "$KTERM_ARGS_FILE")" = "-e sh /mnt/us/documents/LinuxChroot.sh __run" ]
+grep -q 'launch requested' "$CHROOT_LOG"
+
+rm -f "$CHROOT_LOG"
+printf '%s\n' "$$" > "$CHROOT_LOCK"
+output=$(chroot_run "$TEST_DIR/images/alpha.ext3" 2>&1)
+case $output in
+    *"already running"*) ;;
+    *) exit 1 ;;
+esac
+grep -q 'already running' "$CHROOT_LOG"
+[ ! -d "$TEST_DIR/mnt/alpha" ]
+rm -f "$CHROOT_LOCK"
 
 cd "$REPOSITORY_DIR"
 chroot_launch_start LinuxChroot.sh
+chroot_wait=0
+while [ "$(cat "$KTERM_ARGS_FILE" 2>/dev/null)" != "-e sh $REPOSITORY_DIR/LinuxChroot.sh __run" ] && [ "$chroot_wait" -lt 50 ]; do
+    sleep 0.1
+    chroot_wait=$((chroot_wait + 1))
+done
 [ "$(cat "$KTERM_ARGS_FILE")" = "-e sh $REPOSITORY_DIR/LinuxChroot.sh __run" ]
 
 printf 'lib tests passed\n'

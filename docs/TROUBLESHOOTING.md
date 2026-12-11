@@ -21,7 +21,13 @@ The launcher looks for `/mnt/us/extensions/kterm/bin/kterm` and `/mnt/us/kterm/b
 CHROOT_KTERM_CANDIDATES="/mnt/us/extensions/kterm" sh /mnt/us/documents/LinuxChroot.sh
 ```
 
-If kterm opens and closes immediately, run the app from kterm to see the error without the library wrapper:
+If kterm opens and closes immediately, read the launcher log first:
+
+```bash
+cat /mnt/us/linuxchroot/last-run.log
+```
+
+It records every start attempt, the chosen image, the shell that was used and the unmount result. Running the app from kterm shows the same errors on screen:
 
 ```bash
 sh /mnt/us/documents/LinuxChroot.sh
