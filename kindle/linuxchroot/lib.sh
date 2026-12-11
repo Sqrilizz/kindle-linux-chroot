@@ -245,6 +245,10 @@ chroot_run() {
 
 chroot_launch_start() {
     chroot_script=$1
+    case $chroot_script in
+        /*) ;;
+        *) chroot_script="$(pwd)/$chroot_script" ;;
+    esac
     chroot_count=$(chroot_image_count)
     if [ "$chroot_count" -eq 0 ]; then
         printf 'No .ext3 image found in %s\n' "$CHROOT_IMAGE_DIR"

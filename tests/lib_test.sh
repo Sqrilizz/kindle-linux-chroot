@@ -47,4 +47,8 @@ CHROOT_IMAGE_DIR="$TEST_DIR/images"
 chroot_launch_start /mnt/us/documents/LinuxChroot.sh
 [ "$(cat "$KTERM_ARGS_FILE")" = "-e sh /mnt/us/documents/LinuxChroot.sh __run" ]
 
+cd "$REPOSITORY_DIR"
+chroot_launch_start LinuxChroot.sh
+[ "$(cat "$KTERM_ARGS_FILE")" = "-e sh $REPOSITORY_DIR/LinuxChroot.sh __run" ]
+
 printf 'lib tests passed\n'
