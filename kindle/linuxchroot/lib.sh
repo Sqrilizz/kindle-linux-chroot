@@ -6,6 +6,7 @@ CHROOT_KTERM_CANDIDATES=${CHROOT_KTERM_CANDIDATES:-"/mnt/us/extensions/kterm /mn
 CHROOT_DPI_HIGH=290
 CHROOT_DPI_MID=200
 CHROOT_LOG=${CHROOT_LOG:-/mnt/us/linuxchroot/last-run.log}
+CHROOT_KTERM_LOG=${CHROOT_KTERM_LOG:-/mnt/us/linuxchroot/kterm.log}
 CHROOT_LOCK=${CHROOT_LOCK:-/tmp/linuxchroot.lock}
 
 chroot_log() {
@@ -66,6 +67,19 @@ chroot_find_kterm() {
 
 chroot_dpi() {
     sed -n 's/.*(\([0-9][0-9]*\), [0-9][0-9]*).*/\1/p' /var/log/Xorg.0.log 2>/dev/null | head -n 1
+}
+
+chroot_discover_display() {
+    command -v pidof >/dev/null 2>&1 || return 0
+    for chroot_pid in $(pidof cvm 2>/dev/null); do
+        [ -r "/proc/$chroot_pid/environ" ] || continue
+        for chroot_var in DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS; do
+            chroot_value=$(tr '\0' '\n' < "/proc/$chroot_pid/environ" 2>/dev/null | sed -n "s/^$chroot_var=//p" | head -n 1)
+            if [ -n "$chroot_value" ]; then
+                export "$chroot_var=$chroot_value"
+            fi
+        done
+    done
 }
 
 chroot_keyboard_layout() {
@@ -296,14 +310,20 @@ chroot_launch_start() {
     chroot_layout=$(chroot_keyboard_layout "$chroot_kterm")
     chroot_command="sh $chroot_script __run"
     chroot_log "starting kterm: $chroot_command"
+    chroot_discover_display
+    export DISPLAY=${DISPLAY:-:0.0}
     export TERM=xterm
     export TERMINFO="$chroot_kterm/vte/terminfo"
+    chroot_log "display: $DISPLAY"
+    chroot_kterm_output=$CHROOT_KTERM_LOG
+    : > "$chroot_kterm_output" 2>/dev/null
     if [ -n "$chroot_layout" ]; then
-        "$chroot_kterm/bin/kterm" -l "$chroot_layout" -e "$chroot_command" &
+        "$chroot_kterm/bin/kterm" -l "$chroot_layout" -e "$chroot_command" >>"$chroot_kterm_output" 2>&1
     else
-        "$chroot_kterm/bin/kterm" -e "$chroot_command" &
+        "$chroot_kterm/bin/kterm" -e "$chroot_command" >>"$chroot_kterm_output" 2>&1
     fi
-    chroot_log "kterm launched"
+    chroot_kterm_status=$?
+    chroot_log "kterm finished: $chroot_kterm_status"
 }
 
 chroot_stop_all() {

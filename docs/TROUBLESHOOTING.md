@@ -21,13 +21,14 @@ The launcher looks for `/mnt/us/extensions/kterm/bin/kterm` and `/mnt/us/kterm/b
 CHROOT_KTERM_CANDIDATES="/mnt/us/extensions/kterm" sh /mnt/us/documents/LinuxChroot.sh
 ```
 
-If kterm opens and closes immediately, read the launcher log first:
+If kterm opens and closes immediately, read the launcher and kterm logs first:
 
 ```bash
 cat /mnt/us/linuxchroot/last-run.log
+cat /mnt/us/linuxchroot/kterm.log
 ```
 
-It records every start attempt, the chosen image, the shell that was used and the unmount result. Running the app from kterm shows the same errors on screen:
+`last-run.log` records every start attempt, the chosen image, the shell that was used and the unmount result. `kterm.log` holds anything kterm printed, including GTK and display errors. Running the app from kterm shows the same errors on screen:
 
 ```bash
 sh /mnt/us/documents/LinuxChroot.sh

@@ -268,7 +268,7 @@ Should also work on Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generat
 |---------|----------|
 | No **Linux Chroot** entry in the library | The Universal Hotfix or `sh_integration` is missing. Check with `sqlite3 /var/local/appreg.db "select name from properties where handlerId='com.notmarek.shell_integration.launcher';"`, then run `sh /mnt/us/documents/LinuxChroot.sh` from kterm |
 | No `.ext3` image found | Copy the image to `/mnt/us/`, the name must end with `.ext3` |
-| kterm does not start | Install kterm to `/mnt/us/extensions/kterm`, or point `CHROOT_KTERM_CANDIDATES` at it |
+| kterm does not start | Read `/mnt/us/linuxchroot/kterm.log`, install kterm to `/mnt/us/extensions/kterm`, or point `CHROOT_KTERM_CANDIDATES` at it |
 | Mount fails | Rebuild the image, or run the **Linux Chroot Stop** entry to clear a stale mount |
 | No internet inside | Check `/etc/resolv.conf` in the chroot, rebuild with `--dns` |
 | `Exec format error` | Handled by the launcher, report the model and image if it still happens |

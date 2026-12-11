@@ -31,7 +31,8 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 - kterm `-e` splits its argument on spaces and ignores quotes, so the app now passes a fixed unquoted command and selects the image inside the terminal
 - Scriptlet icons are embedded as base64 data URIs, the format the library extractor handles reliably
-- The launcher starts kterm in the background so the library finishes the launch, and the terminal holds a lock so a second launch cannot stack sessions
+- The launcher discovers `DISPLAY`, `XAUTHORITY` and the session bus address from the running framework, starts kterm in the foreground and records its output in `/mnt/us/linuxchroot/kterm.log`
+- The terminal holds a lock so a second launch cannot stack sessions
 - The launcher writes `/mnt/us/linuxchroot/last-run.log` with every start attempt
 - Rootfs builds no longer require `curl` when only `wget` is available
 - Alpine and Void builds no longer fail on missing binfmt handlers without a clear message
