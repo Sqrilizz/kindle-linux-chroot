@@ -20,6 +20,8 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 ### Changed
 
+- `/tmp`, `/var/tmp`, `/run` and `/dev/shm` inside the chroot are tmpfs mounts, and the image uses `noatime,nodiratime,commit=60`, which reduces eMMC writes and speeds up package work
+- Tmpfs sizes and mount options are configurable through environment variables
 - Debian images are built with `--variant=minbase` and the apt lists are removed, which cuts the image size
 - Alpine bootstrap installs `alpine-keys` first and verifies the base system against them on the second pass
 - Argument validation happens before the image file is created

@@ -5,6 +5,11 @@ CHROOT_MOUNT_ROOT=${CHROOT_MOUNT_ROOT:-/tmp}
 CHROOT_KTERM_CANDIDATES=${CHROOT_KTERM_CANDIDATES:-"/mnt/us/extensions/kterm /mnt/us/kterm"}
 CHROOT_DPI_HIGH=290
 CHROOT_DPI_MID=200
+CHROOT_MOUNT_OPTIONS=${CHROOT_MOUNT_OPTIONS:-noatime,nodiratime,commit=60}
+CHROOT_TMPFS_SIZE=${CHROOT_TMPFS_SIZE:-64M}
+CHROOT_VARTMPFS_SIZE=${CHROOT_VARTMPFS_SIZE:-32M}
+CHROOT_RUN_TMPFS_SIZE=${CHROOT_RUN_TMPFS_SIZE:-16M}
+CHROOT_SHM_TMPFS_SIZE=${CHROOT_SHM_TMPFS_SIZE:-32M}
 CHROOT_LOG=${CHROOT_LOG:-/mnt/us/linuxchroot/last-run.log}
 CHROOT_KTERM_LOG=${CHROOT_KTERM_LOG:-/mnt/us/linuxchroot/kterm.log}
 CHROOT_LOCK=${CHROOT_LOCK:-/tmp/linuxchroot.lock}
@@ -53,7 +58,7 @@ chroot_mount_point() {
 
 chroot_is_mounted() {
     chroot_mount_target=$(printf '%s' "$1" | sed 's/ /\\040/g')
-    awk -v m="$chroot_mount_target" '$3 == m {print; exit}' /proc/mounts 2>/dev/null | grep -q .
+    awk -v m="$chroot_mount_target" '$2 == m {print; exit}' /proc/mounts 2>/dev/null | grep -q .
 }
 
 chroot_find_kterm() {
@@ -138,10 +143,14 @@ chroot_unmount() {
     fi
     chroot_kill_users "$chroot_mnt"
     chroot_umount_path "$chroot_mnt/run/dbus"
+    chroot_umount_path "$chroot_mnt/run"
+    chroot_umount_path "$chroot_mnt/dev/shm"
     chroot_umount_path "$chroot_mnt/sys"
     chroot_umount_path "$chroot_mnt/proc"
     chroot_umount_path "$chroot_mnt/dev/pts"
     chroot_umount_path "$chroot_mnt/dev"
+    chroot_umount_path "$chroot_mnt/var/tmp"
+    chroot_umount_path "$chroot_mnt/tmp"
     sync
     chroot_umount_path "$chroot_mnt"
     if chroot_is_mounted "$chroot_mnt"; then
@@ -168,6 +177,17 @@ chroot_bind() {
     fi
 }
 
+chroot_mount_tmpfs() {
+    chroot_target=$1
+    chroot_size=$2
+    chroot_mode=$3
+    if [ ! -d "$chroot_target" ]; then
+        mkdir -p "$chroot_target" 2>/dev/null || return 0
+    fi
+    mount -t tmpfs -o "size=$chroot_size,mode=$chroot_mode" tmpfs "$chroot_target" 2>/dev/null || true
+    return 0
+}
+
 chroot_mount() {
     chroot_image=$1
     chroot_mnt=$(chroot_mount_point "$chroot_image")
@@ -175,14 +195,22 @@ chroot_mount() {
         return 0
     fi
     mkdir -p "$chroot_mnt" || return 1
-    if ! mount -o loop,noatime -t ext3 "$chroot_image" "$chroot_mnt"; then
+    chroot_mount_flags=loop
+    if [ -n "$CHROOT_MOUNT_OPTIONS" ]; then
+        chroot_mount_flags="loop,$CHROOT_MOUNT_OPTIONS"
+    fi
+    if ! mount -o "$chroot_mount_flags" -t ext3 "$chroot_image" "$chroot_mnt"; then
         rmdir "$chroot_mnt" 2>/dev/null
         return 1
     fi
     mkdir -p "$chroot_mnt/dev" "$chroot_mnt/dev/pts" "$chroot_mnt/proc" \
-        "$chroot_mnt/sys" "$chroot_mnt/run" 2>/dev/null
+        "$chroot_mnt/sys" "$chroot_mnt/run" "$chroot_mnt/tmp" "$chroot_mnt/var/tmp" 2>/dev/null
+    chroot_mount_tmpfs "$chroot_mnt/tmp" "$CHROOT_TMPFS_SIZE" 1777
+    chroot_mount_tmpfs "$chroot_mnt/var/tmp" "$CHROOT_VARTMPFS_SIZE" 1777
+    chroot_mount_tmpfs "$chroot_mnt/run" "$CHROOT_RUN_TMPFS_SIZE" 755
     chroot_bind /dev "$chroot_mnt/dev" "$chroot_mnt" || return 1
     chroot_bind /dev/pts "$chroot_mnt/dev/pts" "$chroot_mnt" || return 1
+    chroot_mount_tmpfs "$chroot_mnt/dev/shm" "$CHROOT_SHM_TMPFS_SIZE" 1777
     chroot_bind /proc "$chroot_mnt/proc" "$chroot_mnt" || return 1
     chroot_bind /sys "$chroot_mnt/sys" "$chroot_mnt" || return 1
     if [ -d /run/dbus ] && [ -d "$chroot_mnt/run" ]; then

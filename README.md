@@ -34,6 +34,7 @@ No dual-boot. No reflash. No KUAL. Just Linux on e-ink.
 - [Shell Commands](#shell-commands)
 - [Supported Distros](#supported-distros)
 - [How it Works](#how-it-works)
+- [Performance](#performance)
 - [Tested Hardware](#tested-hardware)
 - [Security](#security)
 - [Troubleshooting](#troubleshooting)
@@ -252,6 +253,34 @@ sh_integration scriptlet  ->  kterm  ->  chroot /tmp/debian
 The Kindle already runs Linux (kernel 4.1.15 on most models). The app mounts one more filesystem and calls `chroot`. The chroot shares the host kernel, so Wi-Fi, touchscreen and the framebuffer are available.
 
 The launcher tries the obvious shell first, then the dynamic loader explicitly, then a static busybox copied from the Kindle. This covers images whose interpreter the old kernel refuses to resolve when starting `chroot` directly.
+
+## Performance
+
+The Kindle has a single-core ARM CPU, slow eMMC and 512 MB of RAM, so the runtime avoids unnecessary writes:
+
+- `/tmp`, `/var/tmp`, `/run` and `/dev/shm` inside the chroot are tmpfs mounts, not directories on the image. Package builds and temporary files stay in RAM and disappear on exit.
+- The image is mounted with `noatime,nodiratime,commit=60`, which cuts metadata writes and journal commits.
+- The launcher only copies kterm when the USB partition refuses execution.
+
+Every size and flag can be tuned from the scriptlet environment before launching, or by exporting the variable in kterm before running the app manually:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `CHROOT_TMPFS_SIZE` | `64M` | Size limit of `/tmp` |
+| `CHROOT_VARTMPFS_SIZE` | `32M` | Size limit of `/var/tmp` |
+| `CHROOT_RUN_TMPFS_SIZE` | `16M` | Size limit of `/run` |
+| `CHROOT_SHM_TMPFS_SIZE` | `32M` | Size limit of `/dev/shm` |
+| `CHROOT_MOUNT_OPTIONS` | `noatime,nodiratime,commit=60` | Extra mount options for the ext3 image |
+
+tmpfs limits are maximums, not reservations: memory is used only by files actually written. On 256 MB models set `CHROOT_TMPFS_SIZE=16M` and `CHROOT_SHM_TMPFS_SIZE=8M`.
+
+Extra headroom on 512 MB devices:
+
+- `stop framework` on the Kindle host frees about 100 MB while the chroot runs; `start framework` brings the library back. Run the chroot first if you need the library entry.
+- `echo performance > /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor` switches the CPU governor; restore the previous value from `doctor.sh` afterwards.
+- Prefer Alpine when RAM or disk space is tight.
+
+`sh /mnt/us/linuxchroot/doctor.sh` reports the governor, memory, swap and zram availability.
 
 ## Tested Hardware
 

@@ -10,7 +10,13 @@ section() {
 section "System"
 printf 'Kernel: %s\n' "$(uname -r)"
 printf 'Uptime: %s seconds\n' "$(cut -d. -f1 /proc/uptime)"
+printf 'CPU governor: %s\n' "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || printf 'unknown')"
 awk '/MemTotal|MemAvailable|SwapTotal|SwapFree/ {printf "%s %d MB\n", $1, $2 / 1024}' /proc/meminfo
+if [ -e /sys/block/zram0 ]; then
+    printf 'zram: available\n'
+else
+    printf 'zram: not available\n'
+fi
 
 section "Images"
 chroot_image_found=0
@@ -39,7 +45,7 @@ else
 fi
 
 section "Device nodes"
-if awk '$3 == "/dev/pts" {found = 1} END {exit !found}' /proc/mounts 2>/dev/null; then
+if awk '$2 == "/dev/pts" {found = 1} END {exit !found}' /proc/mounts 2>/dev/null; then
     printf '/dev/pts mounted\n'
 else
     printf '/dev/pts is not mounted\n'

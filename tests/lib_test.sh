@@ -33,6 +33,9 @@ export KTERM_ARGS_FILE="$TEST_DIR/kterm-args"
 if chroot_is_mounted "$TEST_DIR/mnt/alpha"; then
     exit 1
 fi
+if ! chroot_is_mounted /proc; then
+    exit 1
+fi
 
 selection=$(printf '2\n' | chroot_pick_image 2>/dev/null)
 [ "$selection" = "$TEST_DIR/images/beta.ext3" ]
