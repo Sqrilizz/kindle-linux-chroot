@@ -299,7 +299,7 @@ fetch() {
     if [ $# -ge 4 ]; then
         algorithm=$4
     fi
-    printf 'Downloading %s\n' "$url"
+    printf 'Downloading %s\n' "$url" >&2
     if command -v curl >/dev/null 2>&1; then
         curl -fSL --retry 3 --retry-delay 2 -o "$destination" "$url" || return 1
     else
@@ -347,89 +347,93 @@ install_kindle_profile() {
         printf "export PS1='%s'\n" "$prompt"
         cat <<'PROFILE'
 
-alias /exit='echo "Bye!"; exit'
 alias quit='exit'
-
-/landscape() {
-    echo 1 > /sys/class/graphics/fb0/rotate 2>/dev/null || xrandr -o right 2>/dev/null || echo "Rotation failed"
-}
-
-/portrait() {
-    echo 0 > /sys/class/graphics/fb0/rotate 2>/dev/null || xrandr -o normal 2>/dev/null || echo "Rotation failed"
-}
-
-/rotate() {
-    current=$(cat /sys/class/graphics/fb0/rotate 2>/dev/null)
-    if [ "$current" = "0" ] || [ "$current" = "2" ]; then
-        /landscape
-    else
-        /portrait
-    fi
-}
-
-/help() {
-    echo "Commands:"
-    echo "  exit        leave the chroot and unmount the image"
-    echo "  /landscape  rotate the display to landscape"
-    echo "  /portrait   rotate the display to portrait"
-    echo "  /rotate     toggle rotation"
-    echo "  /info       memory, disk and kernel information"
-    echo "  /wifi       show the wireless address"
-    echo "  /ssh        start dropbear on port 2222"
-}
-
-/info() {
-    echo "Kindle __DISTRO_NAME__ chroot"
-    echo "Kernel: $(uname -r)"
-    echo "Memory: $(free -m | awk '/Mem:/ {printf "%dMB used of %dMB", $3, $2}')"
-    echo "Disk:   $(df -h / | awk 'NR==2 {printf "%s used of %s (%s)", $3, $2, $5}')"
-}
-
-/wifi() {
-    address=$(ip addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1)
-    if [ -n "$address" ]; then
-        echo "Wireless address: $address"
-    else
-        echo "No wireless connection"
-    fi
-}
-
-/ssh() {
-    if ! command -v dropbear >/dev/null 2>&1; then
-        echo "Installing dropbear"
-        __PKG_INSTALL__ || {
-            echo "dropbear installation failed"
-            return 1
-        }
-        if ! command -v dropbear >/dev/null 2>&1; then
-            echo "dropbear is not available after installation"
-            return 1
-        fi
-    fi
-    mkdir -p /etc/dropbear
-    if command -v killall >/dev/null 2>&1; then
-        killall dropbear 2>/dev/null
-    fi
-    dropbear -R -p 0.0.0.0:2222 -B || {
-        echo "dropbear failed to start"
-        return 1
-    }
-    echo "SSH running on port 2222"
-    /wifi
-}
 
 echo "Connected to __DISTRO_NAME__. Type /help for commands."
 PROFILE
     } > "$MNT_DIR/etc/profile.d/kindle.sh"
+
+    cat > "$MNT_DIR/landscape" <<'HELPER'
+#!/bin/sh
+echo 1 > /sys/class/graphics/fb0/rotate 2>/dev/null || xrandr -o right 2>/dev/null || echo "Rotation failed"
+HELPER
+    cat > "$MNT_DIR/portrait" <<'HELPER'
+#!/bin/sh
+echo 0 > /sys/class/graphics/fb0/rotate 2>/dev/null || xrandr -o normal 2>/dev/null || echo "Rotation failed"
+HELPER
+    cat > "$MNT_DIR/rotate" <<'HELPER'
+#!/bin/sh
+current=$(cat /sys/class/graphics/fb0/rotate 2>/dev/null)
+if [ "$current" = "0" ] || [ "$current" = "2" ]; then
+    /landscape
+else
+    /portrait
+fi
+HELPER
+    cat > "$MNT_DIR/help" <<'HELPER'
+#!/bin/sh
+echo "Commands:"
+echo "  exit        leave the chroot and unmount the image"
+echo "  /landscape  rotate the display to landscape"
+echo "  /portrait   rotate the display to portrait"
+echo "  /rotate     toggle rotation"
+echo "  /info       memory, disk and kernel information"
+echo "  /wifi       show the wireless address"
+echo "  /ssh        start dropbear on port 2222"
+HELPER
+    cat > "$MNT_DIR/info" <<'HELPER'
+#!/bin/sh
+echo "Kindle __DISTRO_NAME__ chroot"
+echo "Kernel: $(uname -r)"
+echo "Memory: $(free -m | awk '/Mem:/ {printf "%dMB used of %dMB", $3, $2}')"
+echo "Disk:   $(df -h / | awk 'NR==2 {printf "%s used of %s (%s)", $3, $2, $5}')"
+HELPER
+    cat > "$MNT_DIR/wifi" <<'HELPER'
+#!/bin/sh
+address=$(ip addr show wlan0 2>/dev/null | awk '/inet / {print $2}' | cut -d/ -f1)
+if [ -n "$address" ]; then
+    echo "Wireless address: $address"
+else
+    echo "No wireless connection"
+fi
+HELPER
+    cat > "$MNT_DIR/ssh" <<'HELPER'
+#!/bin/sh
+if ! command -v dropbear >/dev/null 2>&1; then
+    echo "Installing dropbear"
+    __PKG_INSTALL__ || {
+        echo "dropbear installation failed"
+        exit 1
+    }
+    if ! command -v dropbear >/dev/null 2>&1; then
+        echo "dropbear is not available after installation"
+        exit 1
+    fi
+fi
+mkdir -p /etc/dropbear
+if command -v killall >/dev/null 2>&1; then
+    killall dropbear 2>/dev/null
+fi
+dropbear -R -p 0.0.0.0:2222 -B || {
+    echo "dropbear failed to start"
+    exit 1
+}
+echo "SSH running on port 2222"
+/wifi
+HELPER
+    chmod 755 "$MNT_DIR/landscape" "$MNT_DIR/portrait" "$MNT_DIR/rotate" \
+        "$MNT_DIR/help" "$MNT_DIR/info" "$MNT_DIR/wifi" "$MNT_DIR/ssh"
+
     local escaped_package
     local escaped_name
     escaped_package=$(printf '%s' "$package_command" | sed 's/[\\&|]/\\&/g')
     escaped_name=$(printf '%s' "$distro_name" | sed 's/[\\&|]/\\&/g')
-    sed -i "s|__PKG_INSTALL__|$escaped_package|" "$MNT_DIR/etc/profile.d/kindle.sh"
-    sed -i "s|__DISTRO_NAME__|$escaped_name|" "$MNT_DIR/etc/profile.d/kindle.sh"
+    sed -i "s|__PKG_INSTALL__|$escaped_package|" "$MNT_DIR/etc/profile.d/kindle.sh" "$MNT_DIR/ssh"
+    sed -i "s|__DISTRO_NAME__|$escaped_name|" "$MNT_DIR/etc/profile.d/kindle.sh" "$MNT_DIR/info"
 }
 
 install_qemu() {
+    mkdir -p "$MNT_DIR/usr/bin"
     cp "$(command -v qemu-arm-static)" "$MNT_DIR/usr/bin/"
 }
 
