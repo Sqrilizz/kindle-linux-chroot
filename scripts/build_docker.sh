@@ -36,7 +36,11 @@ printf 'Building container image %s\n' "$IMAGE"
 docker build -t "$IMAGE" "$REPO_DIR"
 
 printf 'Running the rootfs build\n'
-docker run --rm --privileged -v "$REPO_DIR":/work -w /work "$IMAGE" "$@"
+if [ -t 0 ] && [ -t 1 ]; then
+    docker run --rm -it --privileged -v "$REPO_DIR":/work -w /work "$IMAGE" "$@"
+else
+    docker run --rm --privileged -v "$REPO_DIR":/work -w /work "$IMAGE" "$@"
+fi
 
 docker run --rm -v "$REPO_DIR":/chown alpine \
     sh -c "find /chown -name '*.ext3' -exec chown '$OWNER' {} +" || true

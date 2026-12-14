@@ -53,6 +53,22 @@ if chroot_pick_image >/dev/null 2>&1; then
 fi
 CHROOT_IMAGE_DIR="$TEST_DIR/images"
 
+printf '%s\n' "$$" > "$CHROOT_LOCK"
+: > "$KTERM_ARGS_FILE"
+output=$(chroot_launch_start /mnt/us/documents/LinuxChroot.sh 2>&1)
+case $output in
+    *"already running"*) ;;
+    *) exit 1 ;;
+esac
+[ ! -s "$KTERM_ARGS_FILE" ]
+rm -rf "$CHROOT_LOCK"
+
+printf '%s\n' "999999" > "$CHROOT_LOCK"
+if chroot_running; then
+    exit 1
+fi
+rm -f "$CHROOT_LOCK"
+
 chroot_launch_start /mnt/us/documents/LinuxChroot.sh
 chroot_wait=0
 while [ ! -f "$KTERM_ARGS_FILE" ] && [ "$chroot_wait" -lt 50 ]; do

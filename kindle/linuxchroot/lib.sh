@@ -19,10 +19,42 @@ chroot_log() {
 }
 
 chroot_running() {
-    [ -f "$CHROOT_LOCK" ] || return 1
-    chroot_running_pid=$(cat "$CHROOT_LOCK" 2>/dev/null)
+    [ -e "$CHROOT_LOCK" ] || return 1
+    if [ -d "$CHROOT_LOCK" ]; then
+        chroot_running_pid=$(cat "$CHROOT_LOCK/pid" 2>/dev/null)
+    else
+        chroot_running_pid=$(cat "$CHROOT_LOCK" 2>/dev/null)
+    fi
     [ -n "$chroot_running_pid" ] || return 1
     kill -0 "$chroot_running_pid" 2>/dev/null
+}
+
+chroot_acquire_lock() {
+    chroot_lock_tmp="$CHROOT_LOCK.tmp.$$"
+    printf '%s\n' "$$" > "$chroot_lock_tmp" 2>/dev/null || return 1
+    chroot_attempts=0
+    while [ "$chroot_attempts" -lt 3 ]; do
+        if ln "$chroot_lock_tmp" "$CHROOT_LOCK" 2>/dev/null; then
+            rm -f "$chroot_lock_tmp" 2>/dev/null
+            return 0
+        fi
+        if chroot_running; then
+            rm -f "$chroot_lock_tmp" 2>/dev/null
+            return 1
+        fi
+        if [ -e "$CHROOT_LOCK" ]; then
+            chroot_stale="$CHROOT_LOCK.stale.$$"
+            rm -rf "$chroot_stale" 2>/dev/null
+            mv "$CHROOT_LOCK" "$chroot_stale" 2>/dev/null && rm -rf "$chroot_stale" 2>/dev/null
+        fi
+        chroot_attempts=$((chroot_attempts + 1))
+    done
+    rm -f "$chroot_lock_tmp" 2>/dev/null
+    return 1
+}
+
+chroot_release_lock() {
+    rm -rf "$CHROOT_LOCK" 2>/dev/null
 }
 
 chroot_image_paths() {
@@ -313,18 +345,17 @@ chroot_run() {
     if [ -z "$chroot_image" ]; then
         chroot_image=$(chroot_pick_image) || return 1
     fi
-    if chroot_running; then
-        chroot_log "already running with pid $chroot_running_pid"
+    if ! chroot_acquire_lock; then
+        chroot_log "already running with pid ${chroot_running_pid:-unknown}"
         printf 'Linux Chroot is already running\n'
         return 0
     fi
-    printf '%s\n' "$$" > "$CHROOT_LOCK" 2>/dev/null
     chroot_log "selected image: $chroot_image"
     printf 'Mounting %s\n' "$chroot_image"
     if ! chroot_mount "$chroot_image"; then
         chroot_log "mount failed: $chroot_image"
         printf 'Failed to mount %s\n' "$chroot_image"
-        rm -f "$CHROOT_LOCK"
+        chroot_release_lock
         return 1
     fi
     chroot_mnt=$(chroot_mount_point "$chroot_image")
@@ -332,7 +363,7 @@ chroot_run() {
     chroot_run_shell "$chroot_mnt"
     chroot_log "shell finished: $?"
     chroot_unmount "$chroot_mnt"
-    rm -f "$CHROOT_LOCK"
+    chroot_release_lock
 }
 
 chroot_launch_start() {
@@ -342,6 +373,11 @@ chroot_launch_start() {
         *) chroot_script="$(pwd)/$chroot_script" ;;
     esac
     chroot_log "launch requested: $chroot_script"
+    if chroot_running; then
+        chroot_log "already running with pid $chroot_running_pid"
+        printf 'Linux Chroot is already running\n'
+        return 0
+    fi
     chroot_count=$(chroot_image_count)
     if [ "$chroot_count" -eq 0 ]; then
         chroot_log "no image found in $CHROOT_IMAGE_DIR"
@@ -385,7 +421,7 @@ chroot_launch_start() {
     if chroot_running; then
         chroot_log "another session is running, skipping cleanup"
     else
-        rm -f "$CHROOT_LOCK" 2>/dev/null
+        chroot_release_lock
         chroot_stop_all >>"$CHROOT_LOG" 2>&1
     fi
 }

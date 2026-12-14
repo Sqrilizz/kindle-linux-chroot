@@ -7,12 +7,12 @@ OUTPUT_DIR="."
 ROOTFS_URL=""
 ROOTFS_FILE=""
 DEBIAN_RELEASE="trixie"
-DEBIAN_MIRROR="http://deb.debian.org/debian"
-DEBIAN_SECURITY_MIRROR="http://security.debian.org/debian-security"
+DEBIAN_MIRROR="https://deb.debian.org/debian"
+DEBIAN_SECURITY_MIRROR="https://security.debian.org/debian-security"
 ALPINE_RELEASE="v3.22"
-ALPINE_MIRROR="http://dl-cdn.alpinelinux.org/alpine"
-ARCH_URL="http://os.archlinuxarm.org/os/ArchLinuxARM-armv7-latest.tar.gz"
-VOID_MIRROR="http://repo-default.voidlinux.org/live/current/"
+ALPINE_MIRROR="https://dl-cdn.alpinelinux.org/alpine"
+ARCH_URL="https://mirrors.tuna.tsinghua.edu.cn/archlinuxarm/os/ArchLinuxARM-armv7-latest.tar.gz"
+VOID_MIRROR="https://repo-default.voidlinux.org/live/current/"
 DNS_SERVER=""
 CHECKSUM=""
 PASSWORD="kindle"
@@ -175,6 +175,11 @@ validate_arguments() {
     if printf '%s' "$PASSWORD" | grep -q '[[:cntrl:]]'; then
         die "password must not contain control characters"
     fi
+    if [ -n "$DNS_SERVER" ]; then
+        case $DNS_SERVER in
+            *[!0-9A-Za-z.:-]*) die "dns must be an IP address or hostname" ;;
+        esac
+    fi
     if [ -n "$CHECKSUM" ]; then
         case $CHECKSUM in
             *[!0-9a-fA-F]*) die "sha256 must be a hexadecimal digest" ;;
@@ -209,6 +214,9 @@ check_dependencies() {
     require_command mkfs.ext3
     require_command mount
     require_command umount
+    if [ -n "$CHECKSUM" ]; then
+        require_command sha256sum
+    fi
     case $DISTRO in
         debian)
             require_command debootstrap
@@ -229,6 +237,9 @@ check_dependencies() {
             command -v curl >/dev/null 2>&1 || require_command wget
             if [ "$DISTRO" = void ]; then
                 require_command xz
+                require_command sha256sum
+            else
+                require_command md5sum
             fi
             check_binfmt
             ;;
@@ -267,20 +278,38 @@ select_dns() {
     printf '%s\n' "${detected:-$FALLBACK_DNS}"
 }
 
+verify_checksum() {
+    local file=$1
+    local expected=$2
+    local algorithm=$3
+    case $algorithm in
+        md5) printf '%s  %s\n' "$expected" "$file" | md5sum -c - >/dev/null 2>&1 ;;
+        *) printf '%s  %s\n' "$expected" "$file" | sha256sum -c - >/dev/null 2>&1 ;;
+    esac
+}
+
 fetch() {
     local url=$1
     local destination=$2
+    local expected=$CHECKSUM
+    local algorithm="sha256"
+    if [ $# -ge 3 ]; then
+        expected=$3
+    fi
+    if [ $# -ge 4 ]; then
+        algorithm=$4
+    fi
     printf 'Downloading %s\n' "$url"
     if command -v curl >/dev/null 2>&1; then
         curl -fSL --retry 3 --retry-delay 2 -o "$destination" "$url" || return 1
     else
         wget -O "$destination" "$url" || return 1
     fi
-    if [ -n "$CHECKSUM" ]; then
-        printf '%s  %s\n' "$CHECKSUM" "$destination" | sha256sum -c - >/dev/null || {
+    if [ -n "$expected" ]; then
+        if ! verify_checksum "$destination" "$expected" "$algorithm"; then
             rm -f "$destination"
             die "checksum mismatch for $url"
-        }
+        fi
     fi
 }
 
@@ -507,10 +536,26 @@ extract_rootfs() {
     fi
 }
 
+arch_checksum() {
+    local checksum
+    checksum=$(list_url "${ARCH_URL}.md5" | awk '{print $1; exit}')
+    case $checksum in
+        ''|*[!0-9a-fA-F]*) die "cannot read the Arch Linux ARM checksum" ;;
+    esac
+    [ "${#checksum}" -eq 32 ] || die "unexpected Arch Linux ARM checksum length"
+    printf '%s\n' "$checksum"
+}
+
 build_arch() {
     printf 'Bootstrapping Arch Linux ARM\n'
     local tarball="$WORK_DIR/ArchLinuxARM-armv7-latest.tar.gz"
-    fetch "$ARCH_URL" "$tarball"
+    local checksum=$CHECKSUM
+    local algorithm="sha256"
+    if [ -z "$checksum" ]; then
+        checksum=$(arch_checksum)
+        algorithm="md5"
+    fi
+    fetch "$ARCH_URL" "$tarball" "$checksum" "$algorithm"
     extract_rootfs "$tarball"
     write_resolv_conf
     write_host_files kindle
@@ -527,13 +572,30 @@ void_package_name() {
     printf '%s\n' "$package"
 }
 
+void_checksum() {
+    local package=$1
+    local checksum
+    checksum=$(list_url "${VOID_MIRROR}sha256sum.txt" | awk -v package="$package" '
+        $1 == "SHA256" && $2 == "(" package ")" && $3 == "=" {print $4; exit}
+    ')
+    case $checksum in
+        ''|*[!0-9a-fA-F]*) die "cannot read the Void Linux checksum for $package" ;;
+    esac
+    [ "${#checksum}" -eq "$CHECKSUM_LENGTH" ] || die "unexpected Void Linux checksum length"
+    printf '%s\n' "$checksum"
+}
+
 build_void() {
     printf 'Bootstrapping Void Linux\n'
-    local package tarball
+    local package tarball checksum
     package=$(void_package_name)
+    checksum=$CHECKSUM
+    if [ -z "$checksum" ]; then
+        checksum=$(void_checksum "$package")
+    fi
     printf 'Downloading %s\n' "$package"
     tarball="$WORK_DIR/$package"
-    fetch "$VOID_MIRROR/$package" "$tarball"
+    fetch "$VOID_MIRROR/$package" "$tarball" "$checksum" sha256
     extract_rootfs "$tarball"
     [ -d "$MNT_DIR/etc" ] || die "rootfs extraction failed"
     write_resolv_conf
@@ -551,9 +613,13 @@ build_custom() {
     local tarball
     if [ -n "$ROOTFS_FILE" ]; then
         tarball=$ROOTFS_FILE
+        if [ -n "$CHECKSUM" ] && ! verify_checksum "$tarball" "$CHECKSUM" sha256; then
+            die "checksum mismatch for $tarball"
+        fi
     else
         local archive_name
         archive_name=$(basename "${ROOTFS_URL%%\?*}")
+        [ -n "$archive_name" ] && [ "$archive_name" != "/" ] || die "cannot determine a file name from $ROOTFS_URL"
         tarball="$WORK_DIR/$archive_name"
         fetch "$ROOTFS_URL" "$tarball"
     fi
