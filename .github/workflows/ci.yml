@@ -27,13 +27,13 @@ jobs:
 
       - name: Parse device scripts
         run: |
-          for file in kindle/linuxchroot/lib.sh kindle/documents/*.sh tests/*.sh; do
+          for file in kindle/linuxchroot/lib.sh kindle/linuxchroot/doctor.sh kindle/documents/*.sh tests/*.sh; do
             dash -n "$file"
           done
 
       - name: Shellcheck
         run: |
-          shellcheck -S warning scripts/*.sh kindle/linuxchroot/lib.sh kindle/documents/*.sh tests/*.sh
+          shellcheck -S warning scripts/*.sh kindle/linuxchroot/lib.sh kindle/linuxchroot/doctor.sh kindle/documents/*.sh tests/*.sh
 
       - name: Check scriptlet metadata
         run: |

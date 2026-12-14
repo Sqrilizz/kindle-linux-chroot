@@ -372,6 +372,10 @@ alias quit='exit'
             echo "dropbear installation failed"
             return 1
         }
+        if ! command -v dropbear >/dev/null 2>&1; then
+            echo "dropbear is not available after installation"
+            return 1
+        fi
     fi
     mkdir -p /etc/dropbear
     if command -v killall >/dev/null 2>&1; then

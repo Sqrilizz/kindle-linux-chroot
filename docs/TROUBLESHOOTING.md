@@ -1,5 +1,15 @@
 # Troubleshooting
 
+## Start here: the doctor
+
+From kterm, run:
+
+```bash
+sh /mnt/us/linuxchroot/doctor.sh
+```
+
+It checks the kernel, memory and swap, images, free space, loop mounts, `/dev/pts`, kterm, the `sh_integration` registration, Wi-Fi, whether port 2222 is listening, and prints the last launcher and kterm log lines.
+
 ## The library has no Linux Chroot entry
 
 The entry is a scriptlet, which needs `sh_integration` from the Universal Hotfix. Without it the file is just an unrecognised document.

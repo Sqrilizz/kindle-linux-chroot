@@ -85,6 +85,23 @@ git remote add kindle root@<kindle-ip>:/srv/git/project.git
 git push kindle main
 ```
 
+## Minecraft server (PocketMine-MP)
+
+PocketMine-MP is end-of-life upstream and needs PHP 8.1 or newer with `phar`, `mbstring`, `xml`, `curl` and `openssl`. Install PHP first, then the server:
+
+```bash
+# Debian
+apt-get install -y php-cli php-mbstring php-xml php-curl php-zip
+
+# Alpine
+apk add php83 php83-phar php83-mbstring php83-xml php83-curl php83-openssl
+
+wget https://github.com/pmmp/PocketMine-MP/releases/latest/download/PocketMine-MP.phar
+php PocketMine-MP.phar
+```
+
+512 MB of RAM is the practical minimum and the server is slow on a Kindle; expect one or two players on LAN.
+
 ## Telegram bot
 
 ```bash
@@ -127,7 +144,7 @@ transmission-cli "magnet:?xt=urn:btih:..." -w /mnt/us/downloads/
 sudo bash scripts/build_rootfs.sh --distro alpine --size 256
 ```
 
-Copy `alpine.ext3` to `/mnt/us/`. Alpine uses about 8 MB for the base system. If `debian.ext3` is also present, the terminal asks which image to start. Package manager: `apk add <package>`.
+Copy `alpine.ext3` to `/mnt/us/`. The Alpine base system is about 7 MB on disk and the minirootfs tarball is about 3.3 MB. If `debian.ext3` is also present, the terminal asks which image to start. Package manager: `apk add <package>`.
 
 ## Arch Linux ARM
 

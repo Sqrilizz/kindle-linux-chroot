@@ -15,6 +15,7 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 - `--dns`, `--password`, `--sha256` and `--yes` builder options
 - `tests/lib_test.sh` and a library test job in CI
 - Arch and custom smoke builds in CI
+- `kindle/linuxchroot/doctor.sh` self-diagnosis helper for images, mounts, kterm, registration, network and SSH
 - `CHANGELOG.md`
 
 ### Changed
@@ -29,6 +30,10 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 ### Fixed
 
+- `/ssh` verifies dropbear after installation and returns an error instead of calling itself again
+- Mount detection compares the exact mount point from `/proc/mounts` instead of grepping `mount` output
+- The piped `curl ... | sudo bash` installer reads prompts from `/dev/tty`
+- README no longer conflates the Kindle 10th generation with the Paperwhite 4, Alpine sizes are consistent (3.3 MB tarball, about 7 MB unpacked), and the PocketMine example installs PHP first
 - kterm `-e` splits its argument on spaces and ignores quotes, so the app now passes a fixed unquoted command and selects the image inside the terminal
 - Scriptlet icons are embedded as base64 data URIs, the format the library extractor handles reliably
 - The launcher discovers `DISPLAY`, `XAUTHORITY` and the session bus address from the running framework, starts kterm in the foreground and records its output in `/mnt/us/linuxchroot/kterm.log`

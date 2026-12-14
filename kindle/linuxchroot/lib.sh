@@ -52,7 +52,8 @@ chroot_mount_point() {
 }
 
 chroot_is_mounted() {
-    mount | grep -F " $1 " >/dev/null 2>&1
+    chroot_mount_target=$(printf '%s' "$1" | sed 's/ /\\040/g')
+    awk -v m="$chroot_mount_target" '$3 == m {print; exit}' /proc/mounts 2>/dev/null | grep -q .
 }
 
 chroot_find_kterm() {

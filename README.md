@@ -83,7 +83,19 @@ cd kindle-linux-chroot
 sudo bash scripts/build_rootfs.sh --distro debian --size 1024
 ```
 
-The builder is interactive when called without arguments:
+**One-liner, no clone needed:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sqrilizz/kindle-linux-chroot/main/scripts/build_rootfs.sh | sudo bash
+```
+
+With arguments:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Sqrilizz/kindle-linux-chroot/main/scripts/build_rootfs.sh | sudo bash -s -- --distro debian --size 1024
+```
+
+Interactive prompts read from `/dev/tty`, not stdin, so the piped one-liner still lets you pick the distro and size. The builder is interactive when called without arguments:
 
 ```bash
 sudo bash scripts/build_rootfs.sh
@@ -146,6 +158,7 @@ The resulting layout on the device:
 /mnt/us/documents/LinuxChroot.sh
 /mnt/us/documents/LinuxChroot-Stop.sh
 /mnt/us/linuxchroot/lib.sh
+/mnt/us/linuxchroot/doctor.sh
 /mnt/us/linuxchroot/icon.png
 /mnt/us/linuxchroot/stop.png
 /mnt/us/debian.ext3
@@ -204,13 +217,15 @@ Inside the chroot:
 
 ## Supported Distros
 
-| Distro | Status | Package manager | Build flag |
-|--------|--------|-----------------|------------|
-| Debian Trixie | Tested in CI | `apt` | `--distro debian` |
-| Alpine 3.22 | Tested in CI | `apk` | `--distro alpine` |
-| Arch Linux ARM | Tested in CI | `pacman` | `--distro arch` |
-| Void Linux | Tested in CI | `xbps` | `--distro void` |
-| Custom armhf tarball | Supported | depends | `--distro custom` |
+| Distro | Status | Package manager | Build flag | Default image |
+|--------|--------|-----------------|------------|---------------|
+| Debian Trixie | Tested in CI | `apt` | `--distro debian` | 1024 MB |
+| Alpine 3.22 | Tested in CI | `apk` | `--distro alpine` | 256 MB |
+| Arch Linux ARM | Tested in CI | `pacman` | `--distro arch` | 2048 MB |
+| Void Linux | Tested in CI | `xbps` | `--distro void` | 1024 MB |
+| Custom armhf tarball | Supported | depends | `--distro custom` | 1024 MB |
+
+Alpine is tiny: the armhf minirootfs is about 3.3 MB compressed and around 7 MB unpacked. Debian is built with `--variant=minbase` and lands around 150 to 200 MB on disk. The image size is the container, not the rootfs size, so 256 MB for Alpine and 1024 MB for Debian leave room for packages.
 
 Any 32-bit ARM rootfs works: armv7, armv6 and armv5 are all 32-bit, but hard-float (`armhf`) images require a VFP-capable CPU. Every Kindle is armv7, so `armhf` is the right target. A 64-bit `aarch64` rootfs will not run, the Kindle kernel is 32-bit only.
 
@@ -252,7 +267,9 @@ The launcher tries the obvious shell first, then the dynamic loader explicitly, 
 | Kernel | Linux 4.1.15 |
 | Firmware | 5.18.1.1.1, jailbroken with WinterBreak |
 
-Should also work on Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generation Basic. Older models with 256 MB RAM are supported but tight: Alpine or a minimal Debian image is the realistic choice there.
+Only the **Kindle 10th Generation (2019)** was physically tested. Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generation Basic are expected to work because they are 32-bit ARM Kindles, but they are unverified.
+
+The 10th generation Basic and the Paperwhite 4 are different devices and should not be conflated: the Basic has a 6 inch 167 PPI panel with 512 MB RAM, while the Paperwhite 4 has a 6 inch 300 PPI panel, a different SoC and a different keyboard layout. Older models with 256 MB RAM are supported but tight; Alpine or a minimal Debian image is the realistic choice there.
 
 ## Security
 
@@ -276,7 +293,13 @@ Should also work on Paperwhite 3, Paperwhite 4, Paperwhite 5 and the 8th generat
 | Out of disk space | Rebuild with a larger `--size` |
 | Rotation fails | Your model may not expose `/sys/class/graphics/fb0/rotate` |
 
-More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+More in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). For a full self-check, run this in kterm:
+
+```bash
+sh /mnt/us/linuxchroot/doctor.sh
+```
+
+It prints the kernel, memory and swap, images, free space, loop mounts, `/dev/pts`, kterm, the `sh_integration` registration, Wi-Fi, whether SSH is listening and the last log lines.
 
 ## Directory Structure
 
@@ -290,6 +313,7 @@ kindle-linux-chroot/
 │   │   └── LinuxChroot-Stop.sh     # recovery entry
 │   └── linuxchroot/
 │       ├── lib.sh                  # shared runtime
+│       ├── doctor.sh               # self-diagnosis helper
 │       ├── icon.png
 │       └── stop.png
 ├── scripts/
