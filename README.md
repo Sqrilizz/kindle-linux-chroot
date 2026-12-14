@@ -160,8 +160,6 @@ The resulting layout on the device:
 /mnt/us/documents/LinuxChroot-Stop.sh
 /mnt/us/linuxchroot/lib.sh
 /mnt/us/linuxchroot/doctor.sh
-/mnt/us/linuxchroot/icon.png
-/mnt/us/linuxchroot/stop.png
 /mnt/us/debian.ext3
 ```
 
@@ -342,9 +340,7 @@ kindle-linux-chroot/
 │   │   └── LinuxChroot-Stop.sh     # recovery entry
 │   └── linuxchroot/
 │       ├── lib.sh                  # shared runtime
-│       ├── doctor.sh               # self-diagnosis helper
-│       ├── icon.png
-│       └── stop.png
+│       └── doctor.sh               # self-diagnosis helper
 ├── scripts/
 │   ├── build_rootfs.sh             # Debian, Alpine, Arch, Void, custom
 │   ├── resize_ext3.sh              # grow or shrink an image
