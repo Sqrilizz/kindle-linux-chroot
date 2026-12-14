@@ -168,7 +168,7 @@ The resulting layout on the device:
 1. Eject and disconnect the Kindle
 2. Open the library, the app is indexed as **Linux Chroot**
 3. Tap it. kterm opens and the chroot mounts automatically
-4. Leave the shell with `exit` or Ctrl-D, the image unmounts on exit
+4. Leave the shell with `exit` or close kterm, the image unmounts either way. **Linux Chroot Stop** clears anything left over from a killed session
 
 If several `.ext3` images are present, the terminal asks which one to start.
 

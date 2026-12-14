@@ -32,6 +32,7 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 ### Fixed
 
+- Closing kterm now unmounts the image even when the shell did not exit cleanly, and cleanup is skipped while another session is running
 - The launcher remounts `/mnt/us` without `noexec` and falls back to a copy of kterm in `/tmp`, which fixes `Permission denied` on firmware that mounts the USB partition non-executable
 - `/ssh` verifies dropbear after installation and returns an error instead of calling itself again
 - Mount detection compares the exact mount point from `/proc/mounts` instead of grepping `mount` output

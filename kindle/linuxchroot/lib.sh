@@ -382,6 +382,12 @@ chroot_launch_start() {
         rm -f /tmp/linuxchroot-kterm 2>/dev/null
     fi
     chroot_log "kterm finished: $chroot_kterm_status"
+    if chroot_running; then
+        chroot_log "another session is running, skipping cleanup"
+    else
+        rm -f "$CHROOT_LOCK" 2>/dev/null
+        chroot_stop_all >>"$CHROOT_LOG" 2>&1
+    fi
 }
 
 chroot_stop_all() {
