@@ -83,6 +83,24 @@ chroot_discover_display() {
     done
 }
 
+chroot_usb_mount_options() {
+    awk '$2 == "/mnt/us" {print $4; exit}' /proc/mounts 2>/dev/null
+}
+
+chroot_ensure_usb_exec() {
+    chroot_options=$(chroot_usb_mount_options)
+    case ,$chroot_options, in
+        *,noexec,*)
+            chroot_log "remounting /mnt/us without noexec"
+            if command -v mntroot >/dev/null 2>&1; then
+                mntroot rw 2>/dev/null
+            fi
+            mount -o remount,exec /mnt/us 2>/dev/null
+            chroot_log "usb options after remount: $(chroot_usb_mount_options)"
+            ;;
+    esac
+}
+
 chroot_keyboard_layout() {
     chroot_kterm=$1
     chroot_dpi_value=$(chroot_dpi)
@@ -312,18 +330,29 @@ chroot_launch_start() {
     chroot_command="sh $chroot_script __run"
     chroot_log "starting kterm: $chroot_command"
     chroot_discover_display
+    chroot_ensure_usb_exec
     export DISPLAY=${DISPLAY:-:0.0}
     export TERM=xterm
     export TERMINFO="$chroot_kterm/vte/terminfo"
     chroot_log "display: $DISPLAY"
+    chroot_log "usb options: $(chroot_usb_mount_options)"
     chroot_kterm_output=$CHROOT_KTERM_LOG
     : > "$chroot_kterm_output" 2>/dev/null
+    set -- -e "$chroot_command"
     if [ -n "$chroot_layout" ]; then
-        "$chroot_kterm/bin/kterm" -l "$chroot_layout" -e "$chroot_command" >>"$chroot_kterm_output" 2>&1
-    else
-        "$chroot_kterm/bin/kterm" -e "$chroot_command" >>"$chroot_kterm_output" 2>&1
+        set -- -l "$chroot_layout" "$@"
     fi
+    "$chroot_kterm/bin/kterm" "$@" >>"$chroot_kterm_output" 2>&1
     chroot_kterm_status=$?
+    if [ "$chroot_kterm_status" -eq 126 ]; then
+        chroot_log "kterm is not executable from /mnt/us, retrying from /tmp"
+        if cp "$chroot_kterm/bin/kterm" /tmp/linuxchroot-kterm 2>/dev/null; then
+            chmod 755 /tmp/linuxchroot-kterm
+            /tmp/linuxchroot-kterm "$@" >>"$chroot_kterm_output" 2>&1
+            chroot_kterm_status=$?
+        fi
+        rm -f /tmp/linuxchroot-kterm 2>/dev/null
+    fi
     chroot_log "kterm finished: $chroot_kterm_status"
 }
 

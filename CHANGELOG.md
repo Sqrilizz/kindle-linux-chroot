@@ -30,6 +30,7 @@ All notable changes to this project. The format follows Keep a Changelog, versio
 
 ### Fixed
 
+- The launcher remounts `/mnt/us` without `noexec` and falls back to a copy of kterm in `/tmp`, which fixes `Permission denied` on firmware that mounts the USB partition non-executable
 - `/ssh` verifies dropbear after installation and returns an error instead of calling itself again
 - Mount detection compares the exact mount point from `/proc/mounts` instead of grepping `mount` output
 - The piped `curl ... | sudo bash` installer reads prompts from `/dev/tty`

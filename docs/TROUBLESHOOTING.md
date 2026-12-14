@@ -31,6 +31,8 @@ The launcher looks for `/mnt/us/extensions/kterm/bin/kterm` and `/mnt/us/kterm/b
 CHROOT_KTERM_CANDIDATES="/mnt/us/extensions/kterm" sh /mnt/us/documents/LinuxChroot.sh
 ```
 
+`kterm: Permission denied` means `/mnt/us` is mounted with `noexec`. The launcher remounts it with `exec` and, if that fails, runs a copy of kterm from `/tmp`. `doctor.sh` prints the current `/mnt/us` mount options.
+
 If kterm opens and closes immediately, read the launcher and kterm logs first:
 
 ```bash

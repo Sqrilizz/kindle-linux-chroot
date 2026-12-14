@@ -46,6 +46,13 @@ else
 fi
 printf 'loop devices: %s\n' "$(ls /dev/loop* 2>/dev/null | wc -l | tr -d ' ')"
 
+section "USB mount"
+chroot_usb_options=$(awk '$2 == "/mnt/us" {print $4; exit}' /proc/mounts 2>/dev/null)
+printf '/mnt/us options: %s\n' "${chroot_usb_options:-not mounted}"
+case ,$chroot_usb_options, in
+    *,noexec,*) printf 'noexec is set, the launcher remounts /mnt/us automatically\n' ;;
+esac
+
 section "kterm"
 chroot_kterm=""
 for chroot_candidate in /mnt/us/extensions/kterm /mnt/us/kterm; do
