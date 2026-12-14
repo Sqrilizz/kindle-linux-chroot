@@ -25,6 +25,7 @@ Kindle Linux Chroot is a rootfs builder and a library app for jailbroken Kindles
 
 - [Features](#features)
 - [Requirements](#requirements)
+- [Prebuilt Images](#prebuilt-images)
 - [Quick Start](#quick-start)
 - [Supported Distros](#supported-distros)
 - [Library App](#library-app)
@@ -58,6 +59,22 @@ Kindle Linux Chroot is a rootfs builder and a library app for jailbroken Kindles
 - [kterm](https://github.com/bfabiszewski/kterm) at `/mnt/us/extensions/kterm` or `/mnt/us/kterm`
 - A Linux host for native image builds, or Docker on macOS, Windows or any other host
 - Wi-Fi on the Kindle for `apt`, `apk`, `pacman`, `xbps` and SSH
+
+## Prebuilt Images
+
+Every release on the [Releases page](https://github.com/Sqrilizz/kindle-linux-chroot/releases) ships ready-to-use images for Debian, Alpine, Arch Linux ARM and Void Linux, plus an app bundle and `SHA256SUMS`.
+
+1. Download `<distro>.ext3.xz` and `SHA256SUMS` from the latest release.
+2. Verify and unpack the image:
+
+```bash
+sha256sum -c SHA256SUMS --ignore-missing
+xz -d debian.ext3.xz
+```
+
+3. Copy `kindle/` and the unpacked `.ext3` file to the Kindle as described in [Quick Start](#quick-start). The release app bundle contains `kindle/`, `README.md`, `LICENSE` and `CHANGELOG.md`.
+
+Prebuilt images use the default root password (`kindle`). Build your own image if you need a different password, DNS server or image size.
 
 ## Quick Start
 

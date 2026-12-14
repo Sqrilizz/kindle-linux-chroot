@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v2.0.1"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: debian
+            size: 1024
+          - distro: alpine
+            size: 256
+          - distro: arch
+            size: 2048
+          - distro: void
+            size: 1024
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Install builder dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq debootstrap qemu-user-static binfmt-support xz-utils curl
+
+      - name: Build ${{ matrix.distro }} image
+        run: sudo bash scripts/build_rootfs.sh --distro ${{ matrix.distro }} --size ${{ matrix.size }} --yes
+
+      - name: Verify image contents
+        run: |
+          debugfs -R "cat /etc/profile.d/kindle.sh" "${{ matrix.distro }}.ext3" > /tmp/profile.sh
+          dash -n /tmp/profile.sh
+          ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' /tmp/profile.sh
+          for helper in help info landscape portrait rotate ssh wifi; do
+            debugfs -R "cat /$helper" "${{ matrix.distro }}.ext3" > "/tmp/$helper.sh"
+            dash -n "/tmp/$helper.sh"
+            ! grep -q '__PKG_INSTALL__\|__DISTRO_NAME__' "/tmp/$helper.sh"
+          done
+
+      - name: Compress image
+        run: |
+          xz -T0 -6 "${{ matrix.distro }}.ext3"
+          sha256sum "${{ matrix.distro }}.ext3.xz" > "${{ matrix.distro }}.ext3.xz.sha256"
+
+      - name: Upload image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.distro }}-image
+          path: |
+            ${{ matrix.distro }}.ext3.xz
+            ${{ matrix.distro }}.ext3.xz.sha256
+          compression-level: 0
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Resolve tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            tag="${{ inputs.tag }}"
+          else
+            tag="${GITHUB_REF_NAME}"
+          fi
+          case "$tag" in
+            v*) ;;
+            *) echo "release tag must start with v" >&2; exit 1 ;;
+          esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare release files
+        run: |
+          mkdir -p dist
+          mv artifacts/*.ext3.xz dist/
+          (cd dist && sha256sum *.ext3.xz > SHA256SUMS)
+          tar -czf "dist/linuxchroot-app-${{ steps.tag.outputs.tag }}.tar.gz" \
+            kindle README.md LICENSE CHANGELOG.md
+          ls -lh dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --generate-notes
+          fi

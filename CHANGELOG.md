@@ -2,6 +2,24 @@
 
 All notable changes to this project. The format follows Keep a Changelog, versions use semantic versioning.
 
+## 2.0.1 - 2026-12-14
+
+### Added
+
+- Prebuilt rootfs images for Debian, Alpine, Arch and Void in GitHub Releases, compressed with xz and published with `SHA256SUMS`
+- Release workflow that builds, verifies and publishes images and an app bundle on version tags
+- Automatic checksum verification for Arch and Void downloads and `--sha256` verification for local custom tarballs
+- HTTPS for all built-in builder mirrors and validation for `--dns` and custom rootfs URLs
+
+### Fixed
+
+- Shell helpers (`/landscape`, `/portrait`, `/rotate`, `/help`, `/info`, `/wifi`, `/ssh`) are now executable scripts instead of invalid slash-named shell functions, so they work in bash, dash and busybox
+- Alpine image builds no longer capture the download message as part of the `apk.static` path
+- Custom image builds create `/usr/bin` before installing QEMU
+- Session locking is atomic, detects stale locks and the launcher refuses to open kterm while another session is running
+- Docker builder allocates a TTY for interactive builds
+- CI pins Ubuntu 24.04 runners so `qemu-user-static` is available and verifies helper scripts inside built images
+
 ## 2.0.0 - 2026-12-11
 
 ### Added
